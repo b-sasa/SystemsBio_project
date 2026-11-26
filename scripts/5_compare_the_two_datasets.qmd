@@ -7,6 +7,14 @@ format: html
 
 ## Deadline 26/11
 
+Notes to self:
+
+-   Use w4 ex
+
+-   PPI database used = InWeb
+
+-   
+
 ### Topics: Shared DEGs · common pathways · network hubs
 
 1.  Use the significant DEGs from each dataset as seed genes. - wait for Kostas
@@ -130,10 +138,25 @@ head(study1$counts)
 ```{r}
 library("igraph")
 library("ggraph")
+library("msigdbr")
 
 #layouts can differ between runs - make network layouts + community detection reproducible
 set.seed(4)
 
+
+```
+
+Extract all connections with a confidence score \>= 0.2 and use igraph to create a graph with the (data via the graph_from_dataframe() function)
+
+```{r}
+#copied-change to ours
+connections_df <- inWeb[inWeb$inweb_cs >= 0.2, c("from","to","inweb_cs")]
+g <- graph_from_data_frame(connections_df, directed = FALSE)
+```
+
+Virtual pulldown?
+
+```{r}
 
 ```
 
