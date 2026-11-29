@@ -651,6 +651,7 @@ readr::write_tsv(deseq_res79_tbl, "../../data/DESeq_res/GSE119579_DESeq2.tsv")
 ```
 
 ```{r}
+ggsave(filename = "../../results/K_DESeq/Combined_distr.png",plot= com_distr, dpi=300 )
 ggsave(filename = "../../results/K_DESeq/PCA_only_with_group_condition.png",plot= pca_only_c_both, dpi=300 )
 ggsave(filename = "../../results/K_DESeq/PCA_with_confounder_age.png",plot= pca_with_c_all_age, dpi=300 )
 ggsave(filename = "../../results/K_DESeq/PCA_with_confounder_sex.png",plot= pca_with_c_all_sex, dpi=300 )
