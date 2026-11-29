@@ -31,7 +31,10 @@ colSums(is.na(meta_df52))
 colSums(is.na(meta_df79))
 identical(colnames(counts_df52),meta_df52$sample)
 identical(colnames(counts_df79),meta_df79$sample)
-
+identical(
+  rownames(counts_df52),
+  rownames(counts_df79)
+)
 table(meta_df52$group)
 table(meta_df52$condition)
 table(meta_df79$group)
@@ -71,7 +74,7 @@ p1 <- df_counts52 %>%
     linewidth = 0.3
   ) +
   labs(
-    title = "Raw counts",
+    title = "Raw count distribution",
     subtitle = sample_id,
     x = "Raw count",
     y = "Number of genes"
@@ -92,7 +95,7 @@ p2<-df_counts52 |>
     color='black',
     linewidth = 0.3
   )+
-  labs(title='Log2-transformed raw counts',
+  labs(title='Log2-transformed count distribution',
        subtitle = sample_id,
        x="log2(raw count)",
     y = "Number of genes"
@@ -163,8 +166,8 @@ dds52_deseq_r_only_c<-dds52_only_c[keep_dds52_only_c,]
 #### PCA plot only with condition
 
 ```{r}
-pca1_52_only_c<-plotPCA(rlog(dds52_deseq_r_only_c), intgroup=c("condition"))+
-  ggtitle("PCA – Asthma vs Healthy Controls")
+pca1_52_only_c<-plotPCA(rlog(dds52_deseq_r_only_c), intgroup=c("group"))+
+  ggtitle("GSE158752 – PCA by disease status")
 pca1_52_only_c
 ```
 
@@ -198,7 +201,7 @@ data_for_pca_with_c_52 <- rlog(dds52_deseq_r_with_c)
 
 pca_52_sex<-plotPCA(data_for_pca_with_c_52, intgroup = c("group", "sex"))+
   labs(
-  title = "PCA - Asthma vs Healthy Controls by gender",
+  title = "GSE158752 – PCA by sex",
   color = NULL
 )+
   theme(
@@ -212,7 +215,7 @@ pca_52_sex<-plotPCA(data_for_pca_with_c_52, intgroup = c("group", "sex"))+
 pca_52_batch<-plotPCA(data_for_pca_with_c_52, intgroup = "batch")+
   scale_color_discrete(name = "Batch")+
   labs(
-  title = "PCA - Asthma vs Healthy Controls by batch"
+  title = "GSE158752 – PCA by batch"
 )+
   theme(
     plot.title = element_text(size = 11),
@@ -247,7 +250,7 @@ pca_52_age<-ggplot(pca_age52, aes(PC1, PC2, color = age, shape = diagnosis)) +
   geom_point(size = 3) +
   scale_color_gradient(low = "lightblue", high = "darkblue") +
   labs(
-    title = "PCA plot colored by age",
+    title = "GSE158752 – PCA by age",
     x = paste0("PC1: ", percentVar_52[1], "% variance"),
     y = paste0("PC2: ", percentVar_52[2], "% variance"),
     color = "Age",
@@ -305,8 +308,8 @@ dds79_deseq_r_only_c<-dds79_only_c[keep_dds79_only_c,]
 #### PCA plot only with condition
 
 ```{r}
-pca1_79_only_c<-plotPCA(rlog(dds79_deseq_r_only_c), intgroup=c("condition"))+
-  ggtitle("PCA – Asthma vs Healthy Controls")
+pca1_79_only_c<-plotPCA(rlog(dds79_deseq_r_only_c), intgroup=c("group"))+
+  ggtitle("GSE119579 – PCA by disease status")
 pca1_79_only_c
 ```
 
@@ -340,7 +343,7 @@ data_for_pca_with_c_79 <- rlog(dds79_deseq_r_with_c)
 
 pca_79_sex<-plotPCA(data_for_pca_with_c_79, intgroup = c("group", "sex"))+
  labs(
-  title = "PCA - Asthma vs Healthy Controls by gender",
+  title = "GSE119579 – PCA by sex",
   color = NULL
 )+
   theme(
@@ -368,7 +371,7 @@ pca_79_age<-ggplot(pca_age79, aes(PC1, PC2, color = age,shape=diagnosis)) +
   geom_point(size = 3) +
   scale_color_gradient(low = "lightblue", high = "darkblue") +
   labs(
-    title = "PCA plot colored by age",
+    title = "GSE119579 – PCA by age",
     x = paste0("PC1: ", percentVar_79[1], "% variance"),
     y = paste0("PC2: ", percentVar_79[2], "% variance"),
     color = "Age",
@@ -484,7 +487,8 @@ n_common79
 ```{r}
 c(
   samples = ncol(dds52_deseq_with_c),
-  genes_tested = sum(!is.na(res52_with_c$padj)),
+  genes_tested = sum(!is.na(res52_with_c$pvalue)),
+  genes_with_padj = sum(!is.na(res52_with_c$padj)),
   pvalue_below_005 = sum(res52_with_c$pvalue < 0.05, na.rm = TRUE),
   padj_below_005 = sum(res52_with_c$padj < 0.05, na.rm = TRUE)
 )
@@ -495,7 +499,8 @@ c(
 ```{r}
 c(
   samples = ncol(dds79_deseq_with_c),
-  genes_tested = sum(!is.na(res79_with_c$padj)),
+  genes_tested = sum(!is.na(res79_with_c$pvalue)),
+  genes_with_padj = sum(!is.na(res52_with_c$padj)),
   pvalue_below_005 = sum(res79_with_c$pvalue < 0.05, na.rm = TRUE),
   padj_below_005 = sum(res79_with_c$padj < 0.05, na.rm = TRUE)
 )
@@ -504,6 +509,13 @@ c(
 ## Volacano plots
 
 ### For the adjusted set ending in 52
+
+```{r}
+gene_names <- isoInfo |>
+  dplyr::select(gene_id, gene_name) |>
+  distinct()
+anyDuplicated(gene_names$gene_id)
+```
 
 ```{r}
 res_df_52 <- as_tibble(res52_with_c, rownames = "gene") |>
@@ -518,7 +530,8 @@ res_df_52 <- as_tibble(res52_with_c, rownames = "gene") |>
 
 top_labels_52 <- res_df_52 |>
   filter(group != "Not significant") |>
-  slice_min(padj, n = 10)
+  slice_min(padj, n = 10)|>
+  left_join(gene_names, by = c("gene" = "gene_id"))
 
 volcano_spec_52<-ggplot(res_df_52, aes(x = log2FoldChange, y = -log10(padj))) +
   geom_point(aes(color = group)) +
@@ -534,7 +547,7 @@ volcano_spec_52<-ggplot(res_df_52, aes(x = log2FoldChange, y = -log10(padj))) +
   ) +
   geom_text(
     data = top_labels_52,
-    aes(label = gene),
+    aes(label = gene_name),
     size = 3,
     vjust = -0.6,
     check_overlap = TRUE
@@ -547,7 +560,7 @@ volcano_spec_52<-ggplot(res_df_52, aes(x = log2FoldChange, y = -log10(padj))) +
            fontface = "italic", color = "steelblue") +
   labs(x = "Log2 Fold Change",
        y = "-Log10 Adjusted P-value",
-       title = "GSE158752 - Asthma vs Controls (Adjusted)") +
+       title = "GSE158752 – Differential gene expression") +
   theme_minimal()
 volcano_spec_52
 ```
@@ -567,7 +580,8 @@ res_df_79 <- as_tibble(res79_with_c, rownames = "gene") |>
 
 top_labels_79 <- res_df_79 |>
   filter(group != "Not significant") |>
-  slice_min(padj, n = 10)
+  slice_min(padj, n = 10)|>
+  left_join(gene_names, by = c("gene" = "gene_id"))
 
 volcano_spec_79<-ggplot(res_df_79, aes(x = log2FoldChange, y = -log10(padj))) +
   geom_point(aes(color = group)) +
@@ -583,7 +597,7 @@ volcano_spec_79<-ggplot(res_df_79, aes(x = log2FoldChange, y = -log10(padj))) +
   ) +
   ggrepel::geom_text_repel(
   data = top_labels_79,
-  aes(label = gene),
+  aes(label = gene_name),
   size = 3,
   max.overlaps = Inf
 ) +
@@ -595,7 +609,7 @@ volcano_spec_79<-ggplot(res_df_79, aes(x = log2FoldChange, y = -log10(padj))) +
            fontface = "italic", color = "steelblue") +
   labs(x = "Log2 Fold Change",
        y = "-Log10 Adjusted P-value",
-       title = "GSE119579 - Asthma vs Controls (Adjusted)") +
+       title = "GSE119579 – Differential gene expression") +
   theme_minimal()
 volcano_spec_79
 ```
@@ -637,10 +651,83 @@ readr::write_tsv(deseq_res79_tbl, "../../data/DESeq_res/GSE119579_DESeq2.tsv")
 ```
 
 ```{r}
-ggsave(filename = "../../results/K_DESeq/PCA_only_with_group_condition.png",plot= pca_only_c_both, dpi=150 )
-ggsave(filename = "../../results/K_DESeq/PCA_with_confounder_age.png",plot= pca_with_c_all_age, dpi=150 )
-ggsave(filename = "../../results/K_DESeq/PCA_with_confounder_batch.png",plot= pca_with_c_all_sex, dpi=150 )
-ggsave(filename = "../../results/K_DESeq/PCA_confounder_batch.png",plot= pca_52_batch, dpi=150 )
-ggsave(filename = "../../results/K_DESeq/volcano_52.png",plot= volcano_spec_52, dpi=150 )
-ggsave(filename = "../../results/K_DESeq/volcano_79.png",plot= volcano_spec_79, dpi=150 )
+ggsave(filename = "../../results/K_DESeq/PCA_only_with_group_condition.png",plot= pca_only_c_both, dpi=300 )
+ggsave(filename = "../../results/K_DESeq/PCA_with_confounder_age.png",plot= pca_with_c_all_age, dpi=300 )
+ggsave(filename = "../../results/K_DESeq/PCA_with_confounder_sex.png",plot= pca_with_c_all_sex, dpi=300 )
+ggsave(filename = "../../results/K_DESeq/PCA_confounder_batch.png",plot= pca_52_batch, dpi=300 )
+ggsave(filename = "../../results/K_DESeq/volcano_52.png",plot= volcano_spec_52, dpi=300 )
+ggsave(
+  filename = "../../results/K_DESeq/volcano_52.png",
+  plot = volcano_spec_52,
+  width = 10,
+  height = 6,
+  dpi = 300,
+  bg = "white"
+)
+ggsave(
+  filename = "../../results/K_DESeq/volcano_79.png",
+  plot = volcano_spec_79,
+  width = 10,
+  height = 6,
+  dpi = 300,
+  bg = "white"
+)
+```
+
+**Summary of differential expression analysis**
+
+```{r}
+summary_results <- tibble(
+  Metric = c(
+    "Total samples",
+    "Asthma samples",
+    "Healthy controls",
+    "Genes after filtering",
+    "Unadjusted DEGs",
+    "Adjusted DEGs",
+    "Common DEGs between models",
+    "Upregulated in asthma",
+    "Downregulated in asthma"
+  ),
+
+  GSE158752 = c(
+    nrow(meta_df52),
+    sum(meta_df52$group == "asthma"),
+    sum(meta_df52$group == "control"),
+    nrow(res52_with_c),
+    n_sig52_only,
+    n_sig52_with,
+    n_common52,
+    sum(res52_with_c$padj < 0.05 & 
+          res52_with_c$log2FoldChange > 0, na.rm = TRUE),
+    sum(res52_with_c$padj < 0.05 & 
+          res52_with_c$log2FoldChange < 0, na.rm = TRUE)
+  ),
+
+  GSE119579 = c(
+    nrow(meta_df79),
+    sum(meta_df79$group == "asthma"),
+    sum(meta_df79$group == "control"),
+    nrow(res79_with_c),
+    n_sig79_only,
+    n_sig79_with,
+    n_common79,
+    sum(res79_with_c$padj < 0.05 & 
+          res79_with_c$log2FoldChange > 0, na.rm = TRUE),
+    sum(res79_with_c$padj < 0.05 & 
+          res79_with_c$log2FoldChange < 0, na.rm = TRUE)
+  )
+)
+
+knitr::kable(
+  summary_results,
+  caption = "Summary of differential gene expression analysis"
+)
+```
+
+```{r}
+readr::write_tsv(
+  summary_results,
+  "../../data/DESeq_res/DESeq2_summary.tsv"
+)
 ```
