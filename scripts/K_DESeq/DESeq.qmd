@@ -97,7 +97,7 @@ p2<-df_counts52 |>
   )+
   labs(title='Log2-transformed count distribution',
        subtitle = sample_id,
-       x="log2(raw count)",
+       x="log2(raw count + 1)",
     y = "Number of genes"
   ) +
   theme_classic(base_size = 13)
@@ -500,7 +500,7 @@ c(
 c(
   samples = ncol(dds79_deseq_with_c),
   genes_tested = sum(!is.na(res79_with_c$pvalue)),
-  genes_with_padj = sum(!is.na(res52_with_c$padj)),
+  genes_with_padj = sum(!is.na(res79_with_c$padj)),
   pvalue_below_005 = sum(res79_with_c$pvalue < 0.05, na.rm = TRUE),
   padj_below_005 = sum(res79_with_c$padj < 0.05, na.rm = TRUE)
 )
