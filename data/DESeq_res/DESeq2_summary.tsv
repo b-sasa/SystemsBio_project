@@ -1,0 +1,10 @@
+Metric	GSE158752	GSE119579
+Total samples	30	12
+Asthma samples	13	6
+Healthy controls	17	6
+Genes after filtering	49444	34948
+Unadjusted DEGs	4431	11
+Adjusted DEGs	5302	4
+Common DEGs between models	3695	4
+Upregulated in asthma	2565	2
+Downregulated in asthma	2737	2

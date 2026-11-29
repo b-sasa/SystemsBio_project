@@ -13,13 +13,13 @@ library(tidyverse)
 library(gridExtra)
 ```
 
-## Load the data
+## 
 
 ```{r}
-counts_df79<-read_tsv('../../data/clean/GSE119579_counts_clean.tsv')
-counts_df52<-read_tsv('../../data/clean/GSE158752_counts_clean.tsv')
-meta_df79<-read_csv('../../data/clean/GSE119579_metadata_clean.csv')
-meta_df52<-read_csv('../../data/clean/GSE158752_metadata_clean.csv')
+counts_df79<-gene_79
+counts_df52<-gene_52
+meta_df79<-meta_79
+meta_df52<-meta_52
 ```
 
 ## Checks
@@ -29,37 +29,41 @@ sum(is.na(counts_df52))
 sum(is.na(counts_df79))
 colSums(is.na(meta_df52))
 colSums(is.na(meta_df79))
-identical(colnames(counts_df52)[-1],meta_df52$sample)
-identical(colnames(counts_df79)[-1],meta_df79$sample)
-identical(counts_df52$gene_id,counts_df79$gene_id)
+identical(colnames(counts_df52),meta_df52$sample)
+identical(colnames(counts_df79),meta_df79$sample)
+identical(
+  rownames(counts_df52),
+  rownames(counts_df79)
+)
 table(meta_df52$group)
 table(meta_df52$condition)
 table(meta_df79$group)
 table(meta_df79$condition)
-summary(as.numeric(as.matrix(counts_df52[,-1])))
-summary(as.numeric(as.matrix(counts_df79[,-1])))
+summary(as.numeric(as.matrix(counts_df52)))
+summary(as.numeric(as.matrix(counts_df79)))
 dim(counts_df52)
 dim(counts_df79)
 dim(meta_df52)
 dim(meta_df79)
-anyDuplicated(counts_df52$gene_id)
-anyDuplicated(counts_df79$gene_id)
-sapply(counts_df52[-1], class)
-sapply(counts_df79[-1], class)
+anyDuplicated(rownames(counts_df52))
+anyDuplicated(rownames(counts_df79))
+
 ```
 
 # Distributions and log2 transform
 
 ## Select random sample
+
 ```{r}
 sample_id <- colnames(counts_df52)[10]
 
 df_counts52 <- data.frame(
-  expression = counts_df52[[sample_id]]
+  expression = counts_df52[,sample_id]
 )
 ```
 
 ## Raw distribution
+
 ```{r}
 p1 <- df_counts52 %>% 
   ggplot(aes(x = expression)) +
@@ -70,7 +74,7 @@ p1 <- df_counts52 %>%
     linewidth = 0.3
   ) +
   labs(
-    title = "Raw counts",
+    title = "Raw count distribution",
     subtitle = sample_id,
     x = "Raw count",
     y = "Number of genes"
@@ -81,6 +85,7 @@ p1
 ```
 
 ## log2 distribution
+
 ```{r}
 p2<-df_counts52 |>
   ggplot(aes(x=log2(expression+1)))+
@@ -90,9 +95,9 @@ p2<-df_counts52 |>
     color='black',
     linewidth = 0.3
   )+
-  labs(title='Log2-transformed raw counts',
+  labs(title='Log2-transformed counts',
        subtitle = sample_id,
-       x="log2(raw count)",
+       x="log2(raw count + 1)",
     y = "Number of genes"
   ) +
   theme_classic(base_size = 13)
@@ -125,6 +130,7 @@ meta_df52 <- meta_df52 |>
 ```
 
 ### Check
+
 ```{r}
 table(meta_df52$group, meta_df52$sex)
 
@@ -134,14 +140,14 @@ summary(meta_df52$age[meta_df52$group == "control"])
 
 summary(meta_df52$age[meta_df52$group == "asthma"])
 ```
+
 ```{r}
-counts_mat52 <- counts_df52 |>
-  column_to_rownames("gene_id") |>
-  as.matrix()
+counts_mat52 <- as.matrix(counts_df52)
+counts_mat79 <- as.matrix(counts_df79)
 ```
 
-
 ### DESeq only for condition
+
 ```{r}
 dds52_only_c<-DESeqDataSetFromMatrix(
   countData = counts_mat52,
@@ -160,8 +166,9 @@ dds52_deseq_r_only_c<-dds52_only_c[keep_dds52_only_c,]
 #### PCA plot only with condition
 
 ```{r}
-pca1_52_only_c<-plotPCA(rlog(dds52_deseq_r_only_c), intgroup=c("condition"))+
-  ggtitle("PCA – Asthma vs Healthy Controls")
+pca1_52_only_c<-plotPCA(rlog(dds52_deseq_r_only_c), intgroup=c("group"))+
+  ggtitle("GSE158752 – PCA by disease status")
+pca1_52_only_c
 ```
 
 #### Run DESeq only for condition
@@ -176,7 +183,7 @@ dds52_deseq_only_c<-DESeq(dds52_deseq_r_only_c)
 dds52_with_c<-DESeqDataSetFromMatrix(
   countData = counts_mat52,
   colData = meta_df52,
-  design = ~age+sex+batch+group
+  design = ~age+sex+group
 )
 ```
 
@@ -188,12 +195,13 @@ dds52_deseq_r_with_c<-dds52_with_c[keep_dds52_with_c,]
 ```
 
 #### PCA plot with confounders
+
 ```{r}
 data_for_pca_with_c_52 <- rlog(dds52_deseq_r_with_c)
 
 pca_52_sex<-plotPCA(data_for_pca_with_c_52, intgroup = c("group", "sex"))+
   labs(
-  title = "PCA - Asthma vs Healthy Controls by gender",
+  title = "GSE158752 – PCA by gender",
   color = NULL
 )+
   theme(
@@ -207,7 +215,7 @@ pca_52_sex<-plotPCA(data_for_pca_with_c_52, intgroup = c("group", "sex"))+
 pca_52_batch<-plotPCA(data_for_pca_with_c_52, intgroup = "batch")+
   scale_color_discrete(name = "Batch")+
   labs(
-  title = "PCA - Asthma vs Healthy Controls by batch"
+  title = "GSE158752 – PCA by batch"
 )+
   theme(
     plot.title = element_text(size = 11),
@@ -217,7 +225,16 @@ pca_52_batch<-plotPCA(data_for_pca_with_c_52, intgroup = "batch")+
     legend.text = element_text(size = 8)
   )
 
+pca_52_sex
+pca_52_batch
+table(meta_df52$batch, meta_df52$group)
 ```
+
+PCA of GSE158752 revealed batch-associated clustering, particularly along PC1, suggesting that batch effects may contribute to gene expression variability.
+
+However, batch information was unavailable for GSE119579. To maintain a consistent set of covariates across both datasets, the main DESeq2 analyses were adjusted for age and sex, but not batch.
+
+Therefore, potential residual batch effects in GSE158752 should be considered a limitation when interpreting the differential expression results.
 
 ```{r}
 pca_age52 <- plotPCA(
@@ -233,12 +250,13 @@ pca_52_age<-ggplot(pca_age52, aes(PC1, PC2, color = age, shape = diagnosis)) +
   geom_point(size = 3) +
   scale_color_gradient(low = "lightblue", high = "darkblue") +
   labs(
-    title = "PCA plot colored by age",
+    title = "GSE158752 – PCA by age",
     x = paste0("PC1: ", percentVar_52[1], "% variance"),
     y = paste0("PC2: ", percentVar_52[2], "% variance"),
     color = "Age",
     shape = "Group")+
   theme_classic()
+pca_52_age
 ```
 
 #### Run DESeq with confounders
@@ -246,7 +264,6 @@ pca_52_age<-ggplot(pca_age52, aes(PC1, PC2, color = age, shape = diagnosis)) +
 ```{r}
 dds52_deseq_with_c<-DESeq(dds52_deseq_r_with_c)
 ```
-
 
 ## Prepare for Deseq for geneset 79
 
@@ -260,6 +277,7 @@ meta_df79 <- meta_df79 |>
 ```
 
 ### Check
+
 ```{r}
 table(meta_df79$group, meta_df79$sex)
 
@@ -269,14 +287,9 @@ summary(meta_df79$age[meta_df79$group == "control"])
 
 summary(meta_df79$age[meta_df79$group == "asthma"])
 ```
-```{r}
-counts_mat79 <- counts_df79 |>
-  column_to_rownames("gene_id") |>
-  as.matrix()
-```
-
 
 ### DESeq only for condition
+
 ```{r}
 dds79_only_c<-DESeqDataSetFromMatrix(
   countData = counts_mat79,
@@ -295,8 +308,9 @@ dds79_deseq_r_only_c<-dds79_only_c[keep_dds79_only_c,]
 #### PCA plot only with condition
 
 ```{r}
-pca1_79_only_c<-plotPCA(rlog(dds79_deseq_r_only_c), intgroup=c("condition"))+
-  ggtitle("PCA – Asthma vs Healthy Controls")
+pca1_79_only_c<-plotPCA(rlog(dds79_deseq_r_only_c), intgroup=c("group"))+
+  ggtitle("GSE119579 – PCA by disease status")
+pca1_79_only_c
 ```
 
 #### Run DESeq only for condition
@@ -323,12 +337,13 @@ dds79_deseq_r_with_c<-dds79_with_c[keep_dds79_with_c,]
 ```
 
 #### PCA plot with confounders
+
 ```{r}
 data_for_pca_with_c_79 <- rlog(dds79_deseq_r_with_c)
 
 pca_79_sex<-plotPCA(data_for_pca_with_c_79, intgroup = c("group", "sex"))+
  labs(
-  title = "PCA - Asthma vs Healthy Controls by gender",
+  title = "GSE119579 – PCA by gender",
   color = NULL
 )+
   theme(
@@ -356,12 +371,14 @@ pca_79_age<-ggplot(pca_age79, aes(PC1, PC2, color = age,shape=diagnosis)) +
   geom_point(size = 3) +
   scale_color_gradient(low = "lightblue", high = "darkblue") +
   labs(
-    title = "PCA plot colored by age",
+    title = "GSE119579 – PCA by age",
     x = paste0("PC1: ", percentVar_79[1], "% variance"),
     y = paste0("PC2: ", percentVar_79[2], "% variance"),
     color = "Age",
     shape = "Group")+
   theme_classic()
+
+pca_79_age
 ```
 
 #### Run DESeq with confounders
@@ -369,7 +386,6 @@ pca_79_age<-ggplot(pca_age79, aes(PC1, PC2, color = age,shape=diagnosis)) +
 ```{r}
 dds79_deseq_with_c<-DESeq(dds79_deseq_r_with_c)
 ```
-
 
 ## Results of PCA
 
@@ -384,6 +400,7 @@ pca_52_batch
 ## Results
 
 #### Extract results from DESeq
+
 ```{r}
 # GSE158752
 res52_only_c <- results(
@@ -412,7 +429,8 @@ res79_with_c <- results(
 )
 ```
 
-#### Filter for padj<0.05
+#### Filter for padj\<0.05
+
 ```{r}
 n_sig52_only <- sum(res52_only_c$padj < 0.05, na.rm = TRUE)
 n_sig52_with <- sum(res52_with_c$padj < 0.05, na.rm = TRUE)
@@ -422,6 +440,7 @@ n_sig79_with <- sum(res79_with_c$padj < 0.05, na.rm = TRUE)
 ```
 
 #### Number of significant differentially expressed genes in each test
+
 ```{r}
 c(
   GSE158752_unadjusted = n_sig52_only,
@@ -432,6 +451,7 @@ c(
 ```
 
 #### Number of common genes between the two tests for the dataset ending in 52
+
 ```{r}
 sig52_only <- rownames(res52_only_c)[
   !is.na(res52_only_c$padj) & res52_only_c$padj < 0.05
@@ -462,30 +482,41 @@ sig79_with
 n_common79
 ```
 
+#### Test how many samples and genes were tested and how many had pval,padk \<0.05 in dataset ending in 52
 
-#### Test how many samples and genes were tested and how many had pval,padk <0.05 in dataset ending in 52
 ```{r}
 c(
   samples = ncol(dds52_deseq_with_c),
-  genes_tested = sum(!is.na(res52_with_c$padj)),
+  genes_tested = sum(!is.na(res52_with_c$pvalue)),
+  genes_with_padj = sum(!is.na(res52_with_c$padj)),
   pvalue_below_005 = sum(res52_with_c$pvalue < 0.05, na.rm = TRUE),
   padj_below_005 = sum(res52_with_c$padj < 0.05, na.rm = TRUE)
 )
 ```
 
-#### Test how many samples and genes were tested and how many had pval,padk <0.05 in dataset ending in 79
+#### Test how many samples and genes were tested and how many had pval,padk \<0.05 in dataset ending in 79
 
 ```{r}
 c(
   samples = ncol(dds79_deseq_with_c),
-  genes_tested = sum(!is.na(res79_with_c$padj)),
+  genes_tested = sum(!is.na(res79_with_c$pvalue)),
+  genes_with_padj = sum(!is.na(res79_with_c$padj)),
   pvalue_below_005 = sum(res79_with_c$pvalue < 0.05, na.rm = TRUE),
   padj_below_005 = sum(res79_with_c$padj < 0.05, na.rm = TRUE)
 )
 ```
 
 ## Volacano plots
+
 ### For the adjusted set ending in 52
+
+```{r}
+gene_names <- isoInfo |>
+  dplyr::select(gene_id, gene_name) |>
+  distinct()
+anyDuplicated(gene_names$gene_id)
+```
+
 ```{r}
 res_df_52 <- as_tibble(res52_with_c, rownames = "gene") |>
   drop_na(padj, log2FoldChange) |>
@@ -499,7 +530,8 @@ res_df_52 <- as_tibble(res52_with_c, rownames = "gene") |>
 
 top_labels_52 <- res_df_52 |>
   filter(group != "Not significant") |>
-  slice_min(padj, n = 10)
+  slice_min(padj, n = 10)|>
+  left_join(gene_names, by = c("gene" = "gene_id"))
 
 volcano_spec_52<-ggplot(res_df_52, aes(x = log2FoldChange, y = -log10(padj))) +
   geom_point(aes(color = group)) +
@@ -515,7 +547,7 @@ volcano_spec_52<-ggplot(res_df_52, aes(x = log2FoldChange, y = -log10(padj))) +
   ) +
   geom_text(
     data = top_labels_52,
-    aes(label = gene),
+    aes(label = gene_name),
     size = 3,
     vjust = -0.6,
     check_overlap = TRUE
@@ -528,7 +560,7 @@ volcano_spec_52<-ggplot(res_df_52, aes(x = log2FoldChange, y = -log10(padj))) +
            fontface = "italic", color = "steelblue") +
   labs(x = "Log2 Fold Change",
        y = "-Log10 Adjusted P-value",
-       title = "GSE158752 - Asthma vs Controls (Adjusted)") +
+       title = "GSE158752 – Differential gene expression") +
   theme_minimal()
 volcano_spec_52
 ```
@@ -548,7 +580,8 @@ res_df_79 <- as_tibble(res79_with_c, rownames = "gene") |>
 
 top_labels_79 <- res_df_79 |>
   filter(group != "Not significant") |>
-  slice_min(padj, n = 10)
+  slice_min(padj, n = 10)|>
+  left_join(gene_names, by = c("gene" = "gene_id"))
 
 volcano_spec_79<-ggplot(res_df_79, aes(x = log2FoldChange, y = -log10(padj))) +
   geom_point(aes(color = group)) +
@@ -564,7 +597,7 @@ volcano_spec_79<-ggplot(res_df_79, aes(x = log2FoldChange, y = -log10(padj))) +
   ) +
   ggrepel::geom_text_repel(
   data = top_labels_79,
-  aes(label = gene),
+  aes(label = gene_name),
   size = 3,
   max.overlaps = Inf
 ) +
@@ -576,89 +609,21 @@ volcano_spec_79<-ggplot(res_df_79, aes(x = log2FoldChange, y = -log10(padj))) +
            fontface = "italic", color = "steelblue") +
   labs(x = "Log2 Fold Change",
        y = "-Log10 Adjusted P-value",
-       title = "GSE119579 - Asthma vs Controls (Adjusted)") +
+       title = "GSE119579 – Differential gene expression") +
   theme_minimal()
 volcano_spec_79
 ```
 
-# Match gene IDs with symbols
-
-### Load annotation table
-
 ```{r}
-gene_mapping <- readr::read_tsv(
-  "../../data/Entrez_to_Ensembl_Symbol_small.tsv",
-  col_types = readr::cols(.default = readr::col_character())
+deseq_res52_tbl <- as_tibble(
+  res52_with_c,
+  rownames = "EnsemblGeneID"
 )
-```
 
-### Check for duplicates
-```{r}
-gene_mapping |>
-  dplyr::count(GeneID) |>
-  dplyr::filter(n > 1)
-```
-
-### Map geneset ending in 79
-
-#### Check mapping
-```{r}
-gene_mapping |>
-  filter(GeneID %in% sig79_with)
-```
-
-#### Add ensemble id 
-```{r}
-deseq_res79_tbl <- as_tibble(res79_with_c, rownames = "GeneID") |>
-  left_join(gene_mapping, by = "GeneID")
-```
-
-#### Checks
-```{r}
-nrow(deseq_res79_tbl) == nrow(res79_with_c)
-#how many genes got and ensemble id
-sum(!is.na(deseq_res79_tbl$EnsemblGeneID)) 
-```
-
-### Map geneset ending in 52
-
-#### Check mapping
-```{r}
-gene_mapping |>
-  filter(GeneID %in% sig52_with)
-```
-
-#### Add ensemble id 
-```{r}
-deseq_res52_tbl <- as_tibble(res52_with_c, rownames = "GeneID") |>
-  left_join(gene_mapping, by = "GeneID")
-```
-
-#### Checks
-```{r}
-nrow(deseq_res52_tbl) == nrow(res52_with_c)
-#how many genes got and ensemble id
-sum(!is.na(deseq_res52_tbl$EnsemblGeneID)) 
-```
-
-### Check how many genes from the significant ones got an ensemble id
-
-```{r}
-deseq_res79_tbl |>
-  filter(!is.na(padj), padj < 0.05) |>
-  summarise(
-    significant = n(),
-    mapped = sum(!is.na(EnsemblGeneID))
-  )
-```
-
-```{r}
-deseq_res52_tbl |>
-  filter(!is.na(padj), padj < 0.05) |>
-  summarise(
-    significant = n(),
-    mapped = sum(!is.na(EnsemblGeneID))
-  )
+deseq_res79_tbl <- as_tibble(
+  res79_with_c,
+  rownames = "EnsemblGeneID"
+)
 ```
 
 # Create seeds lists
@@ -666,13 +631,13 @@ deseq_res52_tbl |>
 ```{r}
 seeds79 <- deseq_res79_tbl |>
   filter(!is.na(padj), padj < 0.05) |>
-  dplyr::select(GeneID, Symbol, EnsemblGeneID, log2FoldChange, padj)
+  dplyr::select(EnsemblGeneID, log2FoldChange, padj)
 ```
 
 ```{r}
 seeds52 <- deseq_res52_tbl |>
   filter(!is.na(padj), padj < 0.05) |>
-  dplyr::select(GeneID, Symbol, EnsemblGeneID, log2FoldChange, padj)
+  dplyr::select(EnsemblGeneID, log2FoldChange, padj)
 ```
 
 ## Save data for next analysis
@@ -685,3 +650,85 @@ readr::write_tsv(deseq_res52_tbl, "../../data/DESeq_res/GSE158752_DESeq2.tsv")
 readr::write_tsv(deseq_res79_tbl, "../../data/DESeq_res/GSE119579_DESeq2.tsv")
 ```
 
+```{r}
+ggsave(filename = "../../results/K_DESeq/Combined_distr.png",plot= com_distr, dpi=300 )
+ggsave(filename = "../../results/K_DESeq/PCA_only_with_group_condition.png",plot= pca_only_c_both, dpi=300 )
+ggsave(filename = "../../results/K_DESeq/PCA_with_confounder_age.png",plot= pca_with_c_all_age, dpi=300 )
+ggsave(filename = "../../results/K_DESeq/PCA_with_confounder_sex.png",plot= pca_with_c_all_sex, dpi=300 )
+ggsave(filename = "../../results/K_DESeq/PCA_confounder_batch.png",plot= pca_52_batch, dpi=300 )
+ggsave(filename = "../../results/K_DESeq/volcano_52.png",plot= volcano_spec_52, dpi=300 )
+ggsave(
+  filename = "../../results/K_DESeq/volcano_52.png",
+  plot = volcano_spec_52,
+  width = 10,
+  height = 6,
+  dpi = 300,
+  bg = "white"
+)
+ggsave(
+  filename = "../../results/K_DESeq/volcano_79.png",
+  plot = volcano_spec_79,
+  width = 10,
+  height = 6,
+  dpi = 300,
+  bg = "white"
+)
+```
+
+**Summary of differential expression analysis**
+
+```{r}
+summary_results <- tibble(
+  Metric = c(
+    "Total samples",
+    "Asthma samples",
+    "Healthy controls",
+    "Genes after filtering",
+    "Unadjusted DEGs",
+    "Adjusted DEGs",
+    "Common DEGs between models",
+    "Upregulated in asthma",
+    "Downregulated in asthma"
+  ),
+
+  GSE158752 = c(
+    nrow(meta_df52),
+    sum(meta_df52$group == "asthma"),
+    sum(meta_df52$group == "control"),
+    nrow(res52_with_c),
+    n_sig52_only,
+    n_sig52_with,
+    n_common52,
+    sum(res52_with_c$padj < 0.05 & 
+          res52_with_c$log2FoldChange > 0, na.rm = TRUE),
+    sum(res52_with_c$padj < 0.05 & 
+          res52_with_c$log2FoldChange < 0, na.rm = TRUE)
+  ),
+
+  GSE119579 = c(
+    nrow(meta_df79),
+    sum(meta_df79$group == "asthma"),
+    sum(meta_df79$group == "control"),
+    nrow(res79_with_c),
+    n_sig79_only,
+    n_sig79_with,
+    n_common79,
+    sum(res79_with_c$padj < 0.05 & 
+          res79_with_c$log2FoldChange > 0, na.rm = TRUE),
+    sum(res79_with_c$padj < 0.05 & 
+          res79_with_c$log2FoldChange < 0, na.rm = TRUE)
+  )
+)
+
+knitr::kable(
+  summary_results,
+  caption = "Summary of differential gene expression analysis"
+)
+```
+
+```{r}
+readr::write_tsv(
+  summary_results,
+  "../../data/DESeq_res/DESeq2_summary.tsv"
+)
+```
