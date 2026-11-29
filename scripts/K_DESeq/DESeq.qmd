@@ -95,7 +95,7 @@ p2<-df_counts52 |>
     color='black',
     linewidth = 0.3
   )+
-  labs(title='Log2-transformed count distribution',
+  labs(title='Log2-transformed counts',
        subtitle = sample_id,
        x="log2(raw count + 1)",
     y = "Number of genes"
@@ -201,7 +201,7 @@ data_for_pca_with_c_52 <- rlog(dds52_deseq_r_with_c)
 
 pca_52_sex<-plotPCA(data_for_pca_with_c_52, intgroup = c("group", "sex"))+
   labs(
-  title = "GSE158752 – PCA by sex",
+  title = "GSE158752 – PCA by gender",
   color = NULL
 )+
   theme(
@@ -343,7 +343,7 @@ data_for_pca_with_c_79 <- rlog(dds79_deseq_r_with_c)
 
 pca_79_sex<-plotPCA(data_for_pca_with_c_79, intgroup = c("group", "sex"))+
  labs(
-  title = "GSE119579 – PCA by sex",
+  title = "GSE119579 – PCA by gender",
   color = NULL
 )+
   theme(
