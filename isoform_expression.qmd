@@ -36,7 +36,13 @@ library(msigdbr)
 library(tidyverse)
 ```
 
-## Turning categorical ariables into factors in metadata
+## Loading functions
+
+```{r}
+load(file="/home/projects/22140/exam_data/exam_functions.Rdata")
+```
+
+## Turning categorical variables into factors in metadata
 
 ```{r}
 lihcMetaFull[c("sample", "condition", "gender")] <-
