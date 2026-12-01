@@ -65,11 +65,24 @@ GSE158752_gene_count_matrix <- extractGeneCountMatrixFromIsoCounts(GSE158752_iso
 ## Turning categorical variables into factors in metadata
 
 ```{r}
-lihcMetaFull[c("sample", "condition", "gender")] <-
-lapply(lihcMetaFull[c("sample", "condition", "gender")], factor)
+head(GSE119579_clean_meta)
 ```
 
-"sample", "condition", "gender" : replace them with the categorical variables in our dataset
+```{r}
+GSE119579_clean_meta[c("tissue", "condition","group", "sex","age", "batch")] <-
+lapply(GSE119579_clean_meta[c("tissue", "condition","group", "sex","age", "batch")], factor)
+```
+
+```{r}
+head(GSE119579_clean_meta)
+```
+
+"tissue", "condition","group", "sex","age" : replace them with the categorical variables in our dataset
+
+```{r}
+GSE158752_clean_meta[c("tissue", "condition","group", "sex","age","batch")] <-
+lapply(GSE158752_clean_meta[c("tissue", "condition","group", "sex","age", "batch")], factor)
+```
 
 ## Differential Isoform usage on Data Subset
 
@@ -83,7 +96,7 @@ groupID = txInfoSubset$gene_id
 )
 ```
 
-lichIsoCountSubset: the raw data counts for genes (not isoforms)
+lichIsoCountSubset: the raw data counts for isoforms
 
 lihcMetaFull: the metadata after turning the categorical variables into factors
 
