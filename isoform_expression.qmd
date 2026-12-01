@@ -42,6 +42,26 @@ library(tidyverse)
 load(file="/home/projects/22140/exam_data/exam_functions.Rdata")
 ```
 
+### Loading objects for isoforms
+
+```{r}
+GSE119579_isoform_count_matrix <- loadIsoformCountMatrix("GSE119579,GSE119580") 
+```
+
+```{r}
+GSE158752_isoform_count_matrix <- loadIsoformCountMatrix("GSE158752") 
+```
+
+Gene count matrix
+
+```{r}
+GSE119579_gene_count_matrix <- extractGeneCountMatrixFromIsoCounts(GSE119579_isoform_count_matrix)
+```
+
+```{r}
+GSE158752_gene_count_matrix <- extractGeneCountMatrixFromIsoCounts(GSE158752_isoform_count_matrix)
+```
+
 ## Turning categorical variables into factors in metadata
 
 ```{r}
