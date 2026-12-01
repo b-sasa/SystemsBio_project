@@ -44,6 +44,8 @@ load(file="/home/projects/22140/exam_data/exam_functions.Rdata")
 
 ### Loading objects for isoforms
 
+Isoform count matrix
+
 ```{r}
 GSE119579_isoform_count_matrix <- loadIsoformCountMatrix("GSE119579,GSE119580") 
 ```
@@ -89,12 +91,6 @@ head(GSE158752_clean_meta)
 ```
 
 ## Differential Isoform usage on GSE119579 Data Subset
-
-```{r}
-file.exists(
-  "/net/pupil2/home/projects/22140/exam_data/Homo_sapiens.GRCh38.107.chr_patch_hapl_scaff_tx_info.Rds"
-)
-```
 
 ```{r}
 isoInfo <- read_rds(
