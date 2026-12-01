@@ -92,6 +92,8 @@ head(GSE158752_clean_meta)
 
 ## Differential Isoform usage on GSE119579 Data Subset
 
+Loading isoInfo data
+
 ```{r}
 isoInfo <- read_rds(
 paste0(
@@ -109,10 +111,26 @@ gene_id_GSE119579 <- isoInfo$gene_id[
 ```
 
 ```{r}
+#extraxt sample names
 samples_GSE119579 <- GSE119579_clean_meta[,1]
-
+#keeping the samples from meta data
 aligned_matrix_GSE119579 <- 
   GSE119579_isoform_count_matrix[, samples_GSE119579, drop = FALSE]
+```
+
+```{r}
+transcript_id_GSE119579 <- as.character(
+  rownames(GSE119579_isoform_count_matrix)
+)
+
+aligned_matrix_GSE119579 <- aligned_matrix_GSE119579[transcript_id_GSE119579,] 
+
+gene_id_GSE119579 <- as.character(
+  isoInfo$gene_id[
+    match(transcript_id_GSE119579, isoInfo$transcript_id)
+  ]
+)
+
 ```
 
 ```{r}
