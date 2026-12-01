@@ -69,8 +69,8 @@ head(GSE119579_clean_meta)
 ```
 
 ```{r}
-GSE119579_clean_meta[c("tissue", "condition","group", "sex","age", "batch")] <-
-lapply(GSE119579_clean_meta[c("tissue", "condition","group", "sex","age", "batch")], factor)
+GSE119579_clean_meta[c("tissue", "condition","group", "sex", "batch")] <-
+lapply(GSE119579_clean_meta[c("tissue", "condition","group", "sex", "batch")], factor)
 ```
 
 ```{r}
@@ -80,19 +80,52 @@ head(GSE119579_clean_meta)
 "tissue", "condition","group", "sex","age" : replace them with the categorical variables in our dataset
 
 ```{r}
-GSE158752_clean_meta[c("tissue", "condition","group", "sex","age","batch")] <-
-lapply(GSE158752_clean_meta[c("tissue", "condition","group", "sex","age", "batch")], factor)
+GSE158752_clean_meta[c("tissue", "condition","group", "sex","batch")] <-
+lapply(GSE158752_clean_meta[c("tissue", "condition","group", "sex", "batch")], factor)
 ```
 
-## Differential Isoform usage on Data Subset
+```{r}
+head(GSE158752_clean_meta)
+```
+
+## Differential Isoform usage on GSE119579 Data Subset
 
 ```{r}
-dxdSubset <- DEXSeqDataSet(
-countData = lichIsoCountSubset,
-sampleData = lihcMetaFull,
-design= ~ sample + exon + condition:exon + gender:exon,
-featureID = txInfoSubset$transcript_id,
-groupID = txInfoSubset$gene_id
+file.exists(
+  "/net/pupil2/home/projects/22140/exam_data/Homo_sapiens.GRCh38.107.chr_patch_hapl_scaff_tx_info.Rds"
+)
+```
+
+```{r}
+isoInfo <- read_rds(
+paste0(
+"/net/pupil2/home/projects/22140/exam_data/",
+"Homo_sapiens.GRCh38.107.chr_patch_hapl_scaff_tx_info.Rds"
+  )
+)
+
+transcript_id_GSE119579 <- as.character(
+  rownames(GSE119579_isoform_count_matrix)
+)
+gene_id_GSE119579 <- isoInfo$gene_id[
+  match(transcript_id_GSE119579, isoInfo$transcript_id)
+]
+```
+
+```{r}
+samples_GSE119579 <- GSE119579_clean_meta[,1]
+
+aligned_matrix_GSE119579 <- 
+  GSE119579_isoform_count_matrix[, samples_GSE119579, drop = FALSE]
+```
+
+```{r}
+dxdSubset_GSE119579 <- DEXSeqDataSet(
+countData = aligned_matrix_GSE119579,
+sampleData = GSE119579_clean_meta,
+design= ~ sample + exon + condition:exon + sex:exon + age:exon,
+featureID = transcript_id_GSE119579 ,
+groupID = gene_id_GSE119579
 )
 ```
 
@@ -105,13 +138,13 @@ lihcMetaFull: the metadata after turning the categorical variables into factors
 ### Estimating size-factors
 
 ```{r}
-dxdSubset <- estimateSizeFactors(dxdSubset)
+dxdSubset_GSE119579 <- estimateSizeFactors(dxdSubset_GSE119579)
 ```
 
 ### Estimating dispersion
 
 ```{r}
-dxdSubset <- estimateDispersions(dxdSubset)
+dxdSubset_GSE119579 <- estimateDispersions(dxdSubset_GSE119579)
 ```
 
 ### Testing
