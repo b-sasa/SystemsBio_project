@@ -12,6 +12,8 @@ library(tidyverse)
 bp <- MulticoreParam(workers = 4)
 ```
 
+# GSE158752
+
 ```{r}
 idx_52 <- match(
   rownames(iso_52),
@@ -100,4 +102,128 @@ n_sig_isoform_52<-nrow(sig_iso52)
 n_sig_isoform_52
 n_sig_genes52 <- length(unique(sig_iso52$groupID))
 n_sig_genes52
+```
+
+# GSE119579
+
+```{r}
+idx_79 <- match(
+  rownames(iso_79),
+  isoInfo$transcript_id
+)
+
+
+isoInfo_79 <- isoInfo[idx_79, ]
+
+# Minimum transcript expression
+keep_counts79 <- rowSums(iso_79 >= 10) >= 6
+
+# Total gene counts per sample
+gene_totals79 <- rowsum(
+  as.matrix(iso_79),
+  group = isoInfo_79$gene_id
+)
+
+# Transcript proportions
+prop79 <- iso_79 / 
+  gene_totals79[isoInfo_79$gene_id, ]
+
+keep_prop79 <- rowSums(
+  prop79 >= 0.10, na.rm = TRUE
+) >= 6
+
+# Combine filters
+keep79 <- keep_counts79 & keep_prop79
+
+# Keep genes with at least two retained transcripts
+gene_freq79 <- table(isoInfo_79$gene_id[keep79])
+
+keep79 <- keep79 & isoInfo_79$gene_id %in%
+  names(gene_freq79[gene_freq79 >= 2])
+
+sum(keep79)
+sum(!keep79)
+
+
+dxdSubset_GSE119579_K <- DEXSeqDataSet(
+countData = iso_79[keep79,],
+sampleData = meta_79,
+design= ~ sample + exon + condition:exon + sex:exon + age:exon,
+featureID = isoInfo_79$transcript_id[keep79],
+groupID = isoInfo_79$gene_id[keep79]
+)
+
+nrow(dxdSubset_GSE119579_K) 
+
+
+
+dxdSubset_GSE119579_K <- estimateSizeFactors(
+  dxdSubset_GSE119579_K
+)
+
+dxdSubset_GSE119579_K <- estimateDispersions(
+  dxdSubset_GSE119579_K,
+   BPPARAM = bp
+)
+```
+
+```{r}
+dxdSubset_GSE119579_K <- testForDEU(
+  dxdSubset_GSE119579_K,
+  fullModel = ~ sample + exon + condition:exon + sex:exon + age:exon,
+  reducedModel = ~ sample + exon + sex:exon + age:exon,
+  BPPARAM = bp
+)
+
+dxdSubset_GSE119579_K <- estimateExonFoldChanges(
+  dxdSubset_GSE119579_K,
+  fitExpToVar = "condition",
+  BPPARAM = bp
+)
+
+dxdResult79 <- DEXSeqResults(dxdSubset_GSE119579_K)
+
+alpha <- 0.05
+
+sig_iso79 <- dxdResult79[
+  !is.na(dxdResult79$padj) &
+  dxdResult79$padj < alpha, 
+]
+
+n_sig_isoform_79<-nrow(sig_iso79)
+n_sig_isoform_79
+n_sig_genes79 <- length(unique(sig_iso79$groupID))
+n_sig_genes79
+```
+
+# Saving data
+
+```{r}
+seeds_GSE158752 <- rownames(sig_iso52)
+
+write.table(
+    seeds_GSE158752,
+    file = "GSE158752_iso_seeds.tsv",
+    sep = "\t",
+    quote = FALSE,
+    row.names = FALSE,
+    col.names = FALSE
+)
+
+seeds_GSE119579 <- rownames(sig_iso79)
+
+write.table(
+    seeds_GSE119579,
+    file = "GSE119579_iso_seeds.tsv",
+    sep = "\t",
+    quote = FALSE,
+    row.names = FALSE,
+    col.names = FALSE
+)
+```
+
+```{r}
+dir.exists("SystemsBio_project")
+dir.exists("SystemsBio_project/data")
+dir.exists("SystemsBio_project/data/seeds_lists")
 ```
