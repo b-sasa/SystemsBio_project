@@ -1,5 +1,7 @@
 ```{r}
 load("prepared_data.RData")
+dxdResult52<- readRDS("../data/dexseq/dxd52_results.rds")
+
 ```
 
 ```{r}
@@ -199,31 +201,60 @@ n_sig_genes79
 # Saving data
 
 ```{r}
-seeds_GSE158752 <- rownames(sig_iso52)
+# Extract unique gene IDs from significant isoforms
+seeds_GSE158752 <- unique(sig_iso52$groupID)
+seeds_GSE119579 <- unique(sig_iso79$groupID)
 
 write.table(
-    seeds_GSE158752,
-    file = "GSE158752_iso_seeds.tsv",
-    sep = "\t",
-    quote = FALSE,
-    row.names = FALSE,
-    col.names = FALSE
+  seeds_GSE158752,
+  file = "../data/seeds_lists/GSE158752_DEXSeq_seeds.tsv",
+  sep = "\t",
+  quote = FALSE,
+  row.names = FALSE,
+  col.names = FALSE
 )
-
-seeds_GSE119579 <- rownames(sig_iso79)
 
 write.table(
-    seeds_GSE119579,
-    file = "GSE119579_iso_seeds.tsv",
-    sep = "\t",
-    quote = FALSE,
-    row.names = FALSE,
-    col.names = FALSE
+  seeds_GSE119579,
+  file = "../data/seeds_lists/GSE119579_DEXSeq_seeds.tsv",
+  sep = "\t",
+  quote = FALSE,
+  row.names = FALSE,
+  col.names = FALSE
 )
+
+# GSE158752
+DEXSeq_res52 <- as.data.frame(dxdResult52) |>
+  dplyr::select(
+    EnsemblGeneID = groupID,
+    EnsemblTranscriptID = featureID,
+    stat,
+    starts_with("log2fold"),
+    pvalue,
+    padj
+  )
+
+# GSE119579
+DEXSeq_res79 <- as.data.frame(dxdResult79) |>
+  dplyr::select(
+    EnsemblGeneID = groupID,
+    EnsemblTranscriptID = featureID,
+    stat,
+    starts_with("log2fold"),
+    pvalue,
+    padj
+  )
+
+write_tsv(DEXSeq_res52, "../data/dexseq/GSE158752_DEXSeq.tsv")
+write_tsv(DEXSeq_res79, "../data/dexseq/GSE119579_DEXSeq.tsv")
 ```
+
 
 ```{r}
-dir.exists("SystemsBio_project")
-dir.exists("SystemsBio_project/data")
-dir.exists("SystemsBio_project/data/seeds_lists")
+length(seeds_GSE158752) # 575
+length(seeds_GSE119579) # 63
+
+nrow(DEXSeq_res52) # 31768
+nrow(DEXSeq_res79)
 ```
+
