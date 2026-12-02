@@ -1,0 +1,103 @@
+```{r}
+load("prepared_data.RData")
+```
+
+```{r}
+library(BiocParallel)
+library(DEXSeq)
+library(fgsea)
+library(msigdbr)
+library(tidyverse)
+
+bp <- MulticoreParam(workers = 4)
+```
+
+```{r}
+idx_52 <- match(
+  rownames(iso_52),
+  isoInfo$transcript_id
+)
+
+
+isoInfo_52 <- isoInfo[idx_52, ]
+
+# Minimum transcript expression
+keep_counts52 <- rowSums(iso_52 >= 10) >= 13
+
+# Total gene counts per sample
+gene_totals52 <- rowsum(
+  as.matrix(iso_52),
+  group = isoInfo_52$gene_id
+)
+
+# Transcript proportions
+prop52 <- iso_52 / 
+  gene_totals52[isoInfo_52$gene_id, ]
+
+keep_prop52 <- rowSums(
+  prop52 >= 0.10, na.rm = TRUE
+) >= 13
+
+# Combine filters
+keep52 <- keep_counts52 & keep_prop52
+
+# Keep genes with at least two retained transcripts
+gene_freq52 <- table(isoInfo_52$gene_id[keep52])
+
+keep52 <- keep52 & isoInfo_52$gene_id %in%
+  names(gene_freq52[gene_freq52 >= 2])
+
+sum(keep52)
+sum(!keep52)
+
+
+dxdSubset_GSE158752_K <- DEXSeqDataSet(
+countData = iso_52[keep52,],
+sampleData = meta_52,
+design= ~ sample + exon + condition:exon + sex:exon + age:exon,
+featureID = isoInfo_52$transcript_id[keep52],
+groupID = isoInfo_52$gene_id[keep52]
+)
+
+nrow(dxdSubset_GSE158752_K) #271742
+
+
+
+dxdSubset_GSE158752_K <- estimateSizeFactors(
+  dxdSubset_GSE158752_K
+)
+
+dxdSubset_GSE158752_K <- estimateDispersions(
+  dxdSubset_GSE158752_K,
+   BPPARAM = bp
+)
+```
+
+```{r}
+dxdSubset_GSE158752_K <- testForDEU(
+  dxdSubset_GSE158752_K,
+  fullModel = ~ sample + exon + condition:exon + sex:exon + age:exon,
+  reducedModel = ~ sample + exon + sex:exon + age:exon,
+  BPPARAM = bp
+)
+
+dxdSubset_GSE158752_K <- estimateExonFoldChanges(
+  dxdSubset_GSE158752_K,
+  fitExpToVar = "condition",
+  BPPARAM = bp
+)
+
+dxdResult52 <- DEXSeqResults(dxdSubset_GSE158752_K)
+
+alpha <- 0.05
+
+sig_iso52 <- dxdResult52[
+  !is.na(dxdResult52$padj) &
+  dxdResult52$padj < alpha, 
+]
+
+n_sig_isoform_52<-nrow(sig_iso52)
+n_sig_isoform_52
+n_sig_genes52 <- length(unique(sig_iso52$groupID))
+n_sig_genes52
+```
