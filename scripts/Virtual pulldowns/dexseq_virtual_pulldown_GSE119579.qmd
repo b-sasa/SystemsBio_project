@@ -13,9 +13,9 @@ library(fgsea)
 
 load(file = '/home/projects/22140/exercise7_ppi.Rdata')
 
-deseq_results <- read.delim("../../data/seeds_lists/GSE119579_seeds.tsv", header = TRUE)
+deseq_results <- read.delim("../../data/seeds_lists/GSE119579_DEXSeq_seeds.tsv", header = FALSE)
 
-seeds <- deseq_results[["EnsemblGeneID"]]
+seeds <- deseq_results[[1]]
 seeds <- seeds[!is.na(seeds)]
 ```
 
@@ -76,6 +76,17 @@ Run the virtual pulldown function
 # Cut-off = 0.2
 g_02  <- filter_virtual_pulldown(sub_graph, graph, 0.2)
 
+g_02_dataframe <- as_data_frame(g_02, what = "edges")
+g_02_dataframe <- g_02_dataframe[, c("from", "to")]
+
+write.table(
+  g_02_dataframe,
+  "../../data/interaction_networks/DEXSeq_GSE119579_02.tsv",
+  sep = "\t",
+  row.names = FALSE,
+  quote = FALSE
+)
+
 # Cut-off = 0.8
 g_08  <- filter_virtual_pulldown(sub_graph, graph, 0.8)
 ```
@@ -93,21 +104,10 @@ ggraph(g_02, layout = "kk") +
   theme_void()
 ```
 
-```{r}
-# Cut-off = 0.8
-V(g_08)$type <- ifelse(V(g_08)$name %in% seeds, "Seed", "Neighbour")
-
-ggraph(g_08, layout = "kk") +
-  geom_edge_link(linewidth = 0.1, color = "gray") +
-  geom_node_point(aes(color = type), size = 2) +
-  geom_node_text(aes(label = name), size = 1) +
-  theme_void()
-```
-
 Find clusters within the network
 
 ```{r}
-cl <- cluster_louvain(g_02, weights = NULL, resolution = 0.4)
+cl <- cluster_louvain(g_02, weights = NULL, resolution = 1)
 V(g_02)$cluster <- factor(membership(cl))
 
 ggraph(g_02, layout = "kk") +
