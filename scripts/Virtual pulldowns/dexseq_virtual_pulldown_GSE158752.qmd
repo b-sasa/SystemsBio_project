@@ -13,9 +13,9 @@ library(fgsea)
 
 load(file = '/home/projects/22140/exercise7_ppi.Rdata')
 
-deseq_results <- read.delim("../../data/seeds_lists/GSE119579_seeds.tsv", header = TRUE)
+deseq_results <- read.delim("../../data/seeds_lists/GSE158752_DEXSeq_seeds.tsv", header = TRUE)
 
-seeds <- deseq_results[["EnsemblGeneID"]]
+seeds <- deseq_results[[1]]
 seeds <- seeds[!is.na(seeds)]
 ```
 
@@ -78,6 +78,17 @@ g_02  <- filter_virtual_pulldown(sub_graph, graph, 0.2)
 
 # Cut-off = 0.8
 g_08  <- filter_virtual_pulldown(sub_graph, graph, 0.8)
+
+g_08_dataframe <- as_data_frame(g_08, what = "edges")
+g_08_dataframe <- g_08_dataframe[, c("from", "to")]
+
+write.table(
+  g_08_dataframe,
+  "../../data/interaction_networks/DEXSeq_GSE158752_08.tsv",
+  sep = "\t",
+  row.names = FALSE,
+  quote = FALSE
+)
 ```
 
 Make a graph with the desired cut-off
