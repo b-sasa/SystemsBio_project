@@ -1,0 +1,61 @@
+---
+title: "test"
+format: html
+---
+
+```{r}
+library(tidyverse); library(DESeq2); library(DEXSeq)
+load('/home/projects/22140/exam_data/exam_functions.Rdata')
+isoInfo <- read_rds('/home/projects/22140/exam_data/Homo_sapiens.GRCh38.107.chr_patch_hapl_scaff_tx_info.Rds')
+
+iso  <- loadIsoformCountMatrix("GSE119579,GSE119580")     # SuperSeries: use the combined ID
+gene <- as.matrix(extractGeneCountMatrixFromIsoCounts(iso))
+```
+
+```{r}
+
+
+# metadata: their approved sheet, or the database's own sample descriptions
+f   <- "/home/projects/22140/exam_data/human_transcript_v2.latest.h5"
+idx <- which(rhdf5::h5read(f, "/meta/samples/series_id") == "GSE119579,GSE119580")
+meta <- tibble(sample_id       = rhdf5::h5read(f, "/meta/samples/geo_accession")[idx],
+               characteristics = rhdf5::h5read(f, "/meta/samples/characteristics_ch1")[idx]) |>
+  mutate(condition = str_match(characteristics, "disease: ([^,]+)")[, 2],
+         sex       = str_match(characteristics, "Sex: ([^,]+)")[, 2]) |>
+  filter(sex %in% c("M", "F")) |>
+  mutate(condition = factor(condition, levels = c("Nonasthmatic", "Asthmatic")), sex = factor(sex)) |>
+  as.data.frame()
+iso <- iso[, meta$sample_id]; gene <- gene[, meta$sample_id]
+
+# gene level
+dds <- DESeq(DESeqDataSetFromMatrix(round(gene), colData = meta, design = ~ sex + condition))
+deseqRes <- results(dds, contrast = c("condition", "Asthmatic", "Nonasthmatic"))
+
+# isoform level: expressed isoforms in multi-isoform genes
+txMap <- isoInfo |> dplyr::select(isoform_id = transcript_id, gene_id) |> dplyr::filter(isoform_id %in% rownames(iso))
+keep  <- rowSums(iso[txMap$isoform_id, ] >= 10) >= min(table(meta$condition))
+txMap <- txMap[keep, ] |> dplyr::group_by(gene_id) |> dplyr::filter(dplyr::n() >= 2) |> dplyr::ungroup()
+
+dxd <- DEXSeqDataSet(countData = round(iso[txMap$isoform_id, ]), sampleData = meta,
+                     design = ~ sample + exon + condition:exon + sex:exon,
+                     featureID = txMap$isoform_id, groupID = txMap$gene_id)
+dxd <- estimateSizeFactors(dxd) |> estimateDispersions()
+dxd <- testForDEU(dxd, fullModel = ~ sample + exon + condition:exon + sex:exon,
+                  reducedModel = ~ sample + exon + sex:exon)
+dxd <- estimateExonFoldChanges(dxd, fitExpToVar = "condition")
+dexseqRes <- DEXSeqResults(dxd)
+```
+
+```{r}
+sig79<-sum(deseqRes$padj<0.05, na.rm=TRUE)
+sig79
+```
+
+```{r}
+c(
+  samples = ncol(deseqRes),
+  genes_tested = sum(!is.na(deseqRes$padj)),
+  pvalue_below_005 = sum(deseqRes$pvalue < 0.05, na.rm = TRUE),
+  padj_below_005 = sum(deseqRes$padj < 0.05, na.rm = TRUE)
+)
+```
