@@ -51,6 +51,7 @@ sapply(counts_df79[-1], class)
 # Distributions and log2 transform
 
 ## Select random sample
+
 ```{r}
 sample_id <- colnames(counts_df52)[10]
 
@@ -60,6 +61,7 @@ df_counts52 <- data.frame(
 ```
 
 ## Raw distribution
+
 ```{r}
 p1 <- df_counts52 %>% 
   ggplot(aes(x = expression)) +
@@ -81,6 +83,7 @@ p1
 ```
 
 ## log2 distribution
+
 ```{r}
 p2<-df_counts52 |>
   ggplot(aes(x=log2(expression+1)))+
@@ -125,6 +128,7 @@ meta_df52 <- meta_df52 |>
 ```
 
 ### Check
+
 ```{r}
 table(meta_df52$group, meta_df52$sex)
 
@@ -134,14 +138,15 @@ summary(meta_df52$age[meta_df52$group == "control"])
 
 summary(meta_df52$age[meta_df52$group == "asthma"])
 ```
+
 ```{r}
 counts_mat52 <- counts_df52 |>
   column_to_rownames("gene_id") |>
   as.matrix()
 ```
 
-
 ### DESeq only for condition
+
 ```{r}
 dds52_only_c<-DESeqDataSetFromMatrix(
   countData = counts_mat52,
@@ -188,6 +193,7 @@ dds52_deseq_r_with_c<-dds52_with_c[keep_dds52_with_c,]
 ```
 
 #### PCA plot with confounders
+
 ```{r}
 data_for_pca_with_c_52 <- rlog(dds52_deseq_r_with_c)
 
@@ -247,7 +253,6 @@ pca_52_age<-ggplot(pca_age52, aes(PC1, PC2, color = age, shape = diagnosis)) +
 dds52_deseq_with_c<-DESeq(dds52_deseq_r_with_c)
 ```
 
-
 ## Prepare for Deseq for geneset 79
 
 ```{r}
@@ -260,6 +265,7 @@ meta_df79 <- meta_df79 |>
 ```
 
 ### Check
+
 ```{r}
 table(meta_df79$group, meta_df79$sex)
 
@@ -269,14 +275,15 @@ summary(meta_df79$age[meta_df79$group == "control"])
 
 summary(meta_df79$age[meta_df79$group == "asthma"])
 ```
+
 ```{r}
 counts_mat79 <- counts_df79 |>
   column_to_rownames("gene_id") |>
   as.matrix()
 ```
 
-
 ### DESeq only for condition
+
 ```{r}
 dds79_only_c<-DESeqDataSetFromMatrix(
   countData = counts_mat79,
@@ -323,6 +330,7 @@ dds79_deseq_r_with_c<-dds79_with_c[keep_dds79_with_c,]
 ```
 
 #### PCA plot with confounders
+
 ```{r}
 data_for_pca_with_c_79 <- rlog(dds79_deseq_r_with_c)
 
@@ -370,7 +378,6 @@ pca_79_age<-ggplot(pca_age79, aes(PC1, PC2, color = age,shape=diagnosis)) +
 dds79_deseq_with_c<-DESeq(dds79_deseq_r_with_c)
 ```
 
-
 ## Results of PCA
 
 ```{r}
@@ -384,6 +391,7 @@ pca_52_batch
 ## Results
 
 #### Extract results from DESeq
+
 ```{r}
 # GSE158752
 res52_only_c <- results(
@@ -412,7 +420,8 @@ res79_with_c <- results(
 )
 ```
 
-#### Filter for padj<0.05
+#### Filter for padj\<0.05
+
 ```{r}
 n_sig52_only <- sum(res52_only_c$padj < 0.05, na.rm = TRUE)
 n_sig52_with <- sum(res52_with_c$padj < 0.05, na.rm = TRUE)
@@ -422,6 +431,7 @@ n_sig79_with <- sum(res79_with_c$padj < 0.05, na.rm = TRUE)
 ```
 
 #### Number of significant differentially expressed genes in each test
+
 ```{r}
 c(
   GSE158752_unadjusted = n_sig52_only,
@@ -432,6 +442,7 @@ c(
 ```
 
 #### Number of common genes between the two tests for the dataset ending in 52
+
 ```{r}
 sig52_only <- rownames(res52_only_c)[
   !is.na(res52_only_c$padj) & res52_only_c$padj < 0.05
@@ -462,8 +473,8 @@ sig79_with
 n_common79
 ```
 
+#### Test how many samples and genes were tested and how many had pval,padk \<0.05 in dataset ending in 52
 
-#### Test how many samples and genes were tested and how many had pval,padk <0.05 in dataset ending in 52
 ```{r}
 c(
   samples = ncol(dds52_deseq_with_c),
@@ -473,7 +484,7 @@ c(
 )
 ```
 
-#### Test how many samples and genes were tested and how many had pval,padk <0.05 in dataset ending in 79
+#### Test how many samples and genes were tested and how many had pval,padk \<0.05 in dataset ending in 79
 
 ```{r}
 c(
@@ -485,7 +496,9 @@ c(
 ```
 
 ## Volacano plots
+
 ### For the adjusted set ending in 52
+
 ```{r}
 res_df_52 <- as_tibble(res52_with_c, rownames = "gene") |>
   drop_na(padj, log2FoldChange) |>
@@ -593,6 +606,7 @@ gene_mapping <- readr::read_tsv(
 ```
 
 ### Check for duplicates
+
 ```{r}
 gene_mapping |>
   dplyr::count(GeneID) |>
@@ -602,18 +616,21 @@ gene_mapping |>
 ### Map geneset ending in 79
 
 #### Check mapping
+
 ```{r}
 gene_mapping |>
   filter(GeneID %in% sig79_with)
 ```
 
-#### Add ensemble id 
+#### Add ensemble id
+
 ```{r}
 deseq_res79_tbl <- as_tibble(res79_with_c, rownames = "GeneID") |>
   left_join(gene_mapping, by = "GeneID")
 ```
 
 #### Checks
+
 ```{r}
 nrow(deseq_res79_tbl) == nrow(res79_with_c)
 #how many genes got and ensemble id
@@ -623,18 +640,21 @@ sum(!is.na(deseq_res79_tbl$EnsemblGeneID))
 ### Map geneset ending in 52
 
 #### Check mapping
+
 ```{r}
 gene_mapping |>
   filter(GeneID %in% sig52_with)
 ```
 
-#### Add ensemble id 
+#### Add ensemble id
+
 ```{r}
 deseq_res52_tbl <- as_tibble(res52_with_c, rownames = "GeneID") |>
   left_join(gene_mapping, by = "GeneID")
 ```
 
 #### Checks
+
 ```{r}
 nrow(deseq_res52_tbl) == nrow(res52_with_c)
 #how many genes got and ensemble id
@@ -684,4 +704,3 @@ readr::write_tsv(seeds79, "../../data/seeds_lists/GSE119579_seeds.tsv")
 readr::write_tsv(deseq_res52_tbl, "../../data/DESeq_res/GSE158752_DESeq2.tsv")
 readr::write_tsv(deseq_res79_tbl, "../../data/DESeq_res/GSE119579_DESeq2.tsv")
 ```
-
