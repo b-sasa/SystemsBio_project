@@ -238,6 +238,8 @@ However, batch information was unavailable for GSE119579. To maintain a consiste
 
 Therefore, potential residual batch effects in GSE158752 should be considered a limitation when interpreting the differential expression results.
 
+
+GSE158752 was analysed adjusting for age, sex and batch. GSE119579 was analysed adjusting for age and sex, as batch information was unavailable.
 ```{r}
 pca_age52 <- plotPCA(
   data_for_pca_with_c_52,
@@ -313,11 +315,6 @@ summary(meta_df79$age[meta_df79$group == "control"])
 summary(meta_df79$age[meta_df79$group == "asthma"])
 ```
 
-```{r}
-counts_mat79 <- counts_df79 |>
-  column_to_rownames("gene_id") |>
-  as.matrix()
-```
 
 ### DESeq only for condition
 
@@ -592,11 +589,17 @@ c(
 ```
 
 ## Volacano plots
+```{r}
+gene_names <- isoInfo |>
+  dplyr::select(gene_id, gene_name) |>
+  distinct()
+```
+
 
 ### For the adjusted set ending in 52
 
 ```{r}
-res_df_52 <- as_tibble(res52_with_c, rownames = "gene") |>
+res_df_52 <- as_tibble(res52_with_c_and_b, rownames = "gene") |>
   drop_na(padj, log2FoldChange) |>
   mutate(
     group = case_when(
@@ -692,72 +695,20 @@ volcano_spec_79<-ggplot(res_df_79, aes(x = log2FoldChange, y = -log10(padj))) +
 volcano_spec_79
 ```
 
+
+
+# Create seeds lists for 79
+
 ```{r}
-deseq_res52_tbl <- as_tibble(
-  res52_with_c,
-  rownames = "EnsemblGeneID"
-)
+
+
+deseq_res79_tbl <- as.data.frame(res79_with_c) |>
+  tibble::rownames_to_column("EnsemblGeneID")
 ```
 
-### Check for duplicates
-
 ```{r}
-gene_mapping |>
-  dplyr::count(GeneID) |>
-  dplyr::filter(n > 1)
-```
 
-### Map geneset ending in 79
 
-#### Check mapping
-
-```{r}
-gene_mapping |>
-  filter(GeneID %in% sig79_with)
-```
-
-#### Add ensemble id
-
-```{r}
-deseq_res79_tbl <- as_tibble(res79_with_c, rownames = "GeneID") |>
-  left_join(gene_mapping, by = "GeneID")
-```
-
-#### Checks
-
-```{r}
-nrow(deseq_res79_tbl) == nrow(res79_with_c)
-#how many genes got and ensemble id
-sum(!is.na(deseq_res79_tbl$EnsemblGeneID)) 
-```
-
-### Map geneset ending in 52
-
-#### Check mapping
-
-```{r}
-gene_mapping |>
-  filter(GeneID %in% sig52_with)
-```
-
-#### Add ensemble id
-
-```{r}
-deseq_res52_tbl <- as_tibble(res52_with_c, rownames = "GeneID") |>
-  left_join(gene_mapping, by = "GeneID")
-```
-
-#### Checks
-
-```{r}
-nrow(deseq_res52_tbl) == nrow(res52_with_c)
-#how many genes got and ensemble id
-sum(!is.na(deseq_res52_tbl$EnsemblGeneID)) 
-```
-
-### Check how many genes from the significant ones got an ensemble id
-
-```{r}
 deseq_res79_tbl |>
   filter(!is.na(padj), padj < 0.05) |>
   summarise(
@@ -766,16 +717,7 @@ deseq_res79_tbl |>
   )
 ```
 
-```{r}
-deseq_res52_tbl |>
-  filter(!is.na(padj), padj < 0.05) |>
-  summarise(
-    significant = n(),
-    mapped = sum(!is.na(EnsemblGeneID))
-  )
-```
 
-# Create seeds lists
 
 ```{r}
 seeds79 <- deseq_res79_tbl |>
@@ -783,19 +725,15 @@ seeds79 <- deseq_res79_tbl |>
   dplyr::select(EnsemblGeneID, log2FoldChange, padj)
 ```
 
-```{r}
-seeds52 <- deseq_res52_tbl |>
-  filter(!is.na(padj), padj < 0.05) |>
-  dplyr::select(EnsemblGeneID, log2FoldChange, padj)
-```
+
 
 ## Save data for next analysis
 
 ```{r}
-readr::write_tsv(seeds52, "../../data/seeds_lists/GSE158752_seeds.tsv")
+
 readr::write_tsv(seeds79, "../../data/seeds_lists/GSE119579_seeds.tsv")
 
-readr::write_tsv(deseq_res52_tbl, "../../data/DESeq_res/GSE158752_DESeq2.tsv")
+
 readr::write_tsv(deseq_res79_tbl, "../../data/DESeq_res/GSE119579_DESeq2.tsv")
 ```
 
@@ -803,6 +741,16 @@ readr::write_tsv(deseq_res79_tbl, "../../data/DESeq_res/GSE119579_DESeq2.tsv")
 deseq_res52_batch_tbl <- as.data.frame(res52_with_c_and_b) |>
   tibble::rownames_to_column("EnsemblGeneID")
 ```
+
+```{r}
+deseq_res52_batch_tbl |>
+  filter(!is.na(padj), padj < 0.05) |>
+  summarise(
+    significant = n(),
+    mapped = sum(!is.na(EnsemblGeneID))
+  )
+```
+
 
 ```{r}
 seeds52_batch <- deseq_res52_batch_tbl |>
@@ -821,3 +769,20 @@ readr::write_tsv(
   "../../data/seeds_lists/GSE158752_seeds_batch.tsv"
 )
 ```
+
+```{r}
+summary_table <- tibble(
+  Dataset = c("GSE158752", "GSE119579"),
+  Samples = c(30, 12),
+  Genes = c(nrow(res52_with_c_and_b),
+            nrow(res79_with_c)),
+  Significant_DEGs = c(
+    sum(res52_with_c_and_b$padj < 0.05, na.rm = TRUE),
+    sum(res79_with_c$padj < 0.05, na.rm = TRUE)
+  ),
+  Covariates = c("Age, sex, batch", "Age, sex")
+)
+
+summary_table
+```
+

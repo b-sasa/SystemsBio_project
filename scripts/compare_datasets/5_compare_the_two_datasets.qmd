@@ -1,0 +1,1496 @@
+---
+title: "5_compare_the_two_datasets"
+format: html
+---
+
+# Compare the 2 datasets 
+
+**Objective:** Does the 2 asthma studies agree at the lvl of individual genes + biological processes + interacting proteins + isoform usage?
+
+-   Using DESeq2 + DEXSeq results from other pipelines
+
+Overview:
+
+-   Prepares comparable inputs:
+
+    -   Read DESeq2 tables + standardize Ensemble IDs + attach gene symbols + count tested genes and DEGs
+
+    -   NEED FULL tables (non significant genes ALSO matter for comparing)
+
+-   Compare individual genes:
+
+    -   match genes tested in both studies
+
+    -   extract genes with **padj \< 0.05** in both
+
+    -   repeat with **raw p \< 0.05** (only 79)
+
+    -   Fishers exact test (does the lists overlap more than expected by change? + looking at fold change to see direction of change + if its the same across studies)
+
+-   Compare all genes (not just DEGs)
+
+    -   Correlate the 2 sets of signed DESeq2 Wald statistics using spearman corr. (does genes tend to rank similarly ACROSS studies?)
+
+    -   Outputs scatterplot axes with Wals statistics (each dot in upper right + lower left has same dir in both studies)
+
+-   Compare biological processes + functions
+
+    -   run fgsea seperately on each studies rankes genes (for GO: Biological processes + Molecular function)
+
+    -   outputs **3685 significant GO terms in 52 + 51 in 79 + 43 shared (CHECK AGAIN AFTER RERUNING ON BATCH CORRECTED DATA!)**
+
+    -   common_pathways \|\> count(collection, direction) =\> compares the signs of the normalized enrichment scores of the 43 gene sets (not individual genes)
+
+For the networks:
+
+-   interactions only kept if both endpoints were seeds
+
+-   start with seeds –\> adds their direct neighbours + include interactions among them –\> filters resulting network
+
+Multiomics:
+
+-   Compare DESeq2 with DEXseq
+
+-   Run 4 comparisons
+
+-   Integrate 2 methods (from week 8 exercise)
+
+**Notes to self:**
+
+-   w4 ex for DEXSeq comparison
+
+    -   DEXSeqDataSet()
+
+    -   size factors
+
+    -   dispersions
+
+    -   testForDEU()
+
+    -   fold changes
+
+    -   (using gender + age instead of just gender)
+
+    -   Difference from ex: remove low expr isoforms + genes with just 1 isoform (because we have mroe data)
+
+-   PPI database used = InWeb
+
+-   4 comparisons:
+
+    -   DESeq2 vs DEXSeq (within each dataset)
+
+    -   DESeq2 79 vs 52
+
+    -   DEXSeq 79 vs 52
+
+    -   Pairs tested using Fishers test (like ex) + spearman correlation + wilcoxon test
+
+-   Multiomics:
+
+    -   Isoforms used
+
+### Topics: Shared DEGs · common pathways · network hubs
+
+## Dataset explained
+
+**Datasets: GSE158752, GSE119579**
+
+Confounders:
+
+-   age
+
+-   sex
+
+-   (not using steroid use patients)
+
+**Overview:**
+
+Study 1: **GSE119579**
+
+-   Disease = 6 samples
+
+-   Non-disease = 7 samples
+
+-   Co founders = age + gender
+
+Study 2: **GSE158752**
+
+-   Disease = 13 samples (moderate asthma -\> excluded severe cases due to steroid use cofounder)
+
+-   Non-disease = 17 samples
+
+-   Co founders = age + gender
+
+Use ALL from both studies
+
+## 0. Load data + set file paths
+
+```{r}
+set.seed(42)                      # MO: reproducible results
+
+suppressPackageStartupMessages({
+  library(tibble)
+  library(tidyverse)
+  library(fgsea)
+  library(msigdbr)
+  library(igraph)
+  library(ggraph)
+  library(VennDiagram)
+  library(grid)
+})
+
+alpha <- 0.05
+
+
+# Render from anywhere inside SystemsBio_project
+proj <- normalizePath(getwd())
+while (!dir.exists(file.path(proj, "data", "DESeq_res"))) {
+  parent <- dirname(proj)
+  if (identical(parent, proj)) stop("Place this QMD inside SystemsBio_project and render again.")
+  proj <- parent
+}
+proj
+
+
+
+# ---- File paths: EDIT?
+cfg <- list(
+  # Kostas (age + sex adjusted DESeq2 results) -- ready
+  deseq_79  = file.path(proj, "data", "DESeq_res", "GSE119579_DESeq2.tsv"),
+  deseq_52  = file.path(proj, "data", "DESeq_res", "GSE158752_DESeq2.tsv"),
+
+  dexseq_79 = file.path(proj, "data", "dexseq", "GSE119579_DEXSeq.tsv"),
+  dexseq_52 = file.path(proj, "data", "dexseq", "GSE158752_DEXSeq.tsv"),
+
+  # PPI database (same file as the multi-omics exercise)           # <-- CHECK
+  ppi       = "/home/projects/22140/exercise7_ppi.Rdata",
+
+  # Gene symbols
+  isoInfo   = "/home/projects/22140/exam_data/Homo_sapiens.GRCh38.107.chr_patch_hapl_scaff_tx_info.Rds",
+
+  # Supplied undirected edge lists, not scored PPI databases.
+  dani_net_79 = file.path(proj, "data", "interaction_networks", "deseq_GSE119579_02.tsv"),
+  dani_net_52 = file.path(proj, "data", "interaction_networks", "deseq_GSE158752_08.tsv")
+)
+
+out_dir <- file.path(proj, "results", "T5_comparison")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Slow steps (fgsea) are saved in out_dir and reused on the next render.
+# Set to TRUE after an input file has changed.
+rerun <- TRUE
+
+# T2: remove Ensembl version suffixes so IDs match msigdbr and the PPI
+strip_version <- function(x) sub("\\.\\d+$", "", x)
+
+exists_file <- function(p) !is.na(p) && file.exists(p)
+```
+
+### Checking inputs are there
+
+```{r}
+readiness <- tibble(input = names(cfg),
+                    path  = unlist(cfg),
+                    ready = map_lgl(cfg, exists_file))
+readiness
+
+has_dexseq <- exists_file(cfg$dexseq_79) && exists_file(cfg$dexseq_52)
+has_dani   <- exists_file(cfg$dani_net_79) && exists_file(cfg$dani_net_52)
+
+stopifnot("Kostas' DESeq2 files were not found. Check proj and cfg." =
+            exists_file(cfg$deseq_79) && exists_file(cfg$deseq_52))
+
+if (!has_dexseq) message("DEXSeq results not found yet: section 6 (multiomics) is skipped.")
+if (!has_dani)   message("Dani's networks not set: section 5 builds the networks itself.")
+```
+
+## Task 1. Use significant DEGs as seed genes
+
+Compare gene + pathway results BEFORE building networks
+
+### 1.1 Map gene IDs to symbols
+
+Like kostas script
+
+```{r}
+if (exists_file(cfg$isoInfo)) {
+  isoInfo <- read_rds(cfg$isoInfo)
+  gene_names <- isoInfo |>
+    as.data.frame() |>
+    dplyr::select(gene_id, gene_name) |>
+    mutate(gene_id = strip_version(gene_id)) |>
+    distinct(gene_id, .keep_all = TRUE)
+} else {
+  gene_names <- tibble(gene_id = character(), gene_name = character())
+  message("isoInfo not found: gene symbols will be missing (Ensembl IDs are used).")
+}
+
+# Helper: Ensembl ID -> symbol (falls back to the ID)
+symbol_of <- function(ids) {
+  s <- gene_names$gene_name[match(ids, gene_names$gene_id)]
+  ifelse(is.na(s) | s == "", ids, s)
+}
+```
+
+### 1.2 Load DESeq2 results + identify significant genes
+
+```{r}
+read_deseq <- function(path) {
+  read_tsv(path, show_col_types = FALSE) |>
+    transmute(gene_id = strip_version(EnsemblGeneID),
+              stat, log2FC = log2FoldChange, pvalue, padj) |>
+    filter(!is.na(pvalue))            # genes DESeq2 did not test
+}
+
+deseq_79 <- read_deseq(cfg$deseq_79)
+deseq_52 <- read_deseq(cfg$deseq_52)
+
+# Should be = 4 and 5,302 (check message)
+deg_counts <- tibble(
+  dataset      = c("GSE119579", "GSE158752"),
+  genes_tested = c(nrow(deseq_79), nrow(deseq_52)),
+  DEGs         = c(sum(deseq_79$padj < alpha, na.rm = TRUE), sum(deseq_52$padj < alpha, na.rm = TRUE)),
+  up_in_asthma = c(sum(deseq_79$padj < alpha & deseq_79$log2FC > 0, na.rm = TRUE),
+                   sum(deseq_52$padj < alpha & deseq_52$log2FC > 0, na.rm = TRUE)),
+  p_below_0.05 = c(sum(deseq_79$pvalue < alpha), sum(deseq_52$pvalue < alpha))
+)
+deg_counts
+```
+
+### 1.3 Shared DEGs
+
+Aka do the list of significant genes overlap (more than expected by chance)?
+
+Using Transcriptomic ex2 as template
+
+-   ex: tested overlap between DEXseq and DESeq2 with 2x2 table + fishers exact test (ORA) **2 methods in one dataset**
+
+-   Here: Compare DESeq2 + DESeq2 (does the same genes show diff expression between asthma + control in 52/79?) **1 method (DESeq2) on 2 datasets**
+
+    -   **Added dir of shared genes + gw spearman corr. of wald statistic)**
+
+-   added raw p \< 0.05 in 79 (with only 4 DEGs the strict overlap can be at most 4 genes) - Kostas sugg.
+
+```{r}
+# Significance per dataset
+gene_52 <- deseq_52 |> mutate(sig_52 = !is.na(padj) & padj < alpha)
+gene_79 <- deseq_79 |> mutate(sig_79 = !is.na(padj) & padj < alpha,
+                              sig_79_explor = pvalue < alpha)
+
+# Gene universe = genes present in BOTH results
+univ <- intersect(gene_52$gene_id, gene_79$gene_id)
+length(univ)
+
+both <- gene_52 |>
+  filter(gene_id %in% univ) |>
+  dplyr::select(gene_id, stat_52 = stat, log2FC_52 = log2FC, pvalue_52 = pvalue, padj_52 = padj, sig_52) |>
+  inner_join(gene_79 |>
+               filter(gene_id %in% univ) |>
+               dplyr::select(gene_id, stat_79 = stat, log2FC_79 = log2FC, pvalue_79 = pvalue,
+                             padj_79 = padj, sig_79, sig_79_explor),
+             by = "gene_id") |>
+  mutate(gene_name = symbol_of(gene_id))
+
+# factor() keeps both TRUE and FALSE in the table even if one is empty
+lv <- c(FALSE, TRUE)
+
+# Strict: padj < 0.05 in both
+contig_tab <- table(GSE158752 = factor(both$sig_52, lv), GSE119579 = factor(both$sig_79, lv))
+contig_tab
+
+# FISHERS TEST 1
+ft <- fisher.test(contig_tab, alternative = "greater")
+ft
+
+# Exploratory: p < 0.05 in GSE119579
+contig_tab_explor <- table(GSE158752 = factor(both$sig_52, lv),
+                           GSE119579_p = factor(both$sig_79_explor, lv))
+
+# FISHERS TEST 2
+contig_tab_explor
+ft_explor <- fisher.test(contig_tab_explor, alternative = "greater")
+ft_explor
+```
+
+Table of shared DEGs
+
+```{r}
+shared_degs <- both |>
+  filter(sig_52 & sig_79_explor) |>
+  mutate(level     = ifelse(sig_79, "strict", "exploratory"),
+         direction = ifelse(sign(log2FC_52) == sign(log2FC_79), "same", "opposite")) |>
+  arrange(desc(level), pvalue_79) |>
+  dplyr::select(gene_id, gene_name, level, direction,
+                log2FC_52, padj_52, log2FC_79, pvalue_79, padj_79)
+
+# Strict shared DEGs (Kostas had MYBL1, in opposite directions)
+shared_degs |> filter(level == "strict")
+
+shared_summary <- shared_degs |> count(level, direction)
+shared_summary
+
+write_csv(shared_degs, file.path(out_dir, "shared_DEGs.csv"))
+
+# Is the same direction more common than expected by chance (50%)?
+n_same <- sum(shared_degs$direction == "same")
+if (nrow(shared_degs) > 0) binom.test(n_same, nrow(shared_degs), p = 0.5)
+```
+
+**Across all genes**
+
+EXPLAIN THIS PLOT!
+
+SDs on both axes??
+
+```{r}
+spearman_genes <- cor.test(both$stat_52, both$stat_79, method = "spearman", exact = FALSE)
+spearman_genes
+
+p_scatter <- both |>
+  mutate(sig_cat = case_when(sig_52 & sig_79 ~ "Both",
+                             sig_52          ~ "GSE158752 only",
+                             sig_79          ~ "GSE119579 only",
+                             TRUE            ~ "None"),
+         sig_cat = factor(sig_cat, levels = c("None", "GSE158752 only", "GSE119579 only", "Both"))) |>
+  arrange(sig_cat) |>
+  ggplot(aes(x = stat_52, y = stat_79, color = sig_cat)) +
+  geom_point(alpha = 0.6, size = 0.8) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey40") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey40") +
+  scale_color_manual(values = c("None" = "grey80", "GSE158752 only" = "steelblue",
+                                "GSE119579 only" = "darkorange", "Both" = "firebrick")) +
+  labs(x = "DESeq2 stat, GSE158752", y = "DESeq2 stat, GSE119579", color = "Significance",
+       title = "Asthma effect per gene in the two datasets",
+       subtitle = paste0("Spearman rho = ", round(spearman_genes$estimate, 3))) +
+  theme_minimal()
+p_scatter
+ggsave(file.path(out_dir, "shared_DEGs_stat_scatter.png"), p_scatter,
+       width = 7, height = 5, dpi = 300, bg = "white")
+```
+
+**Venn diagram - visualizing overlaps**
+
+Transcription2 ex
+
+```{r}
+# Helper around draw.pairwise.venn() so it can be reused below
+venn2 <- function(n1, n2, n_cross, labels, title = NULL) {
+  grid.newpage()
+  if (n1 == 0 || n2 == 0) {
+    grid.text(paste0(title, "\n", labels[1], ": ", n1, "   ", labels[2], ": ", n2,
+                     "\n(no Venn diagram: one set is empty)"))
+    return(invisible(NULL))
+  }
+  venn.sets <- draw.pairwise.venn(
+    area1 = n1, area2 = n2, cross.area = n_cross,
+    category = labels,
+    fill = c("#B6E3B6", "#D4B6E3"), alpha = 0.6, lty = "blank",
+    cex = 1.2, cat.cex = 1.1, cat.pos = c(-10, 10), ind = FALSE
+  )
+  grid.draw(venn.sets)
+  if (!is.null(title)) grid.text(title, y = 0.96, gp = gpar(fontface = "bold"))
+}
+
+
+# using function
+# p1
+venn2(sum(both$sig_52), sum(both$sig_79), sum(both$sig_52 & both$sig_79),
+      c("GSE158752", "GSE119579"), "DEGs (padj < 0.05)")
+
+# p2
+venn2(sum(both$sig_52), sum(both$sig_79_explor), sum(both$sig_52 & both$sig_79_explor),
+      c("GSE158752", "GSE119579 (p < 0.05)"), "DEGs, exploratory")
+```
+
+### 1.4 Comparing shared pathways
+
+Using transcription 2 ex "Compare to Differential Expression at Gene-set Level"
+
+-   fgsea run on DESeq2 (stat column, scoreType = "std", minSize = 15, maxSize = 500)
+
+-   Significant output genes picked and NES (norm expr scores) values compares
+
+-   No significance cutoff on genes for first step (fairest comparison for 79 (only 4 DEGs)
+
+Changes form ex:
+
+-   Compare DESeq2 52 to DESeq2 79
+
+-   Add GO:MF to GO:BP
+
+-   Direction aka sign of NES of shared genes added
+
+Gene sets:
+
+```{r}
+get_go <- function(sub) {
+  df <- tryCatch(
+    msigdbr(species = "human", collection = "C5", subcollection = sub),
+    error = function(e) msigdbr(species = "human", category = "C5", subcategory = sub)
+  )
+  split(df$ensembl_gene, df$gs_name)
+}
+
+BP_list <- get_go("GO:BP")
+MF_list <- get_go("GO:MF")
+GO_list <- c(BP_list, MF_list)
+length(GO_list)
+```
+
+fgsea across genes:
+
+```{r}
+# ex T2: ranked list of gene-level statistics
+make_stat_ranks <- function(res) {
+  stats <- setNames(res$stat, res$gene_id)
+  stats <- stats[!is.na(stats)]
+  sort(stats, decreasing = TRUE)
+}
+
+fgsea_file <- file.path(out_dir, "fgsea_DESeq2_stat.rds")
+if (file.exists(fgsea_file) && !rerun) {
+  fg_gene <- readRDS(fgsea_file)
+} else {
+  fg_gene <- list(
+    GSE158752 = fgseaMultilevel(pathways = GO_list, stats = make_stat_ranks(deseq_52),
+                                minSize = 15, maxSize = 500, scoreType = "std"),
+    GSE119579 = fgseaMultilevel(pathways = GO_list, stats = make_stat_ranks(deseq_79),
+                                minSize = 15, maxSize = 500, scoreType = "std")
+  )
+  saveRDS(fg_gene, fgsea_file)
+}
+
+sig_sets_52 <- fg_gene$GSE158752 |> filter(padj < alpha) |> arrange(padj)
+sig_sets_79 <- fg_gene$GSE119579 |> filter(padj < alpha) |> arrange(padj)
+
+# counts
+n_sig_52 <- nrow(sig_sets_52)
+n_sig_79 <- nrow(sig_sets_79)
+
+# shared pathways (by name)
+shared_sets <- intersect(sig_sets_52$pathway, sig_sets_79$pathway)
+n_shared_sets <- length(shared_sets)
+
+c(GSE158752 = n_sig_52, GSE119579 = n_sig_79, shared = n_shared_sets)
+```
+
+OUTPUTS WARNING:
+
+-   Found 3685 significant GO terms (52) and 51 in (79)
+
+<!-- -->
+
+-   43 of these were shared
+
+    -   Dont know if enriched in same way
+
+-   log2err = NA aka some p values could be overestimated!!!
+
+    -   **Could inspect if time!**
+
+-   Which genes are enriched in the same way???
+
+**Table - shared pathways**
+
+```{r}
+# Keep just what we need and rename
+df_52 <- fg_gene$GSE158752 |> transmute(pathway, NES_52 = NES, padj_52 = padj)
+df_79 <- fg_gene$GSE119579 |> transmute(pathway, NES_79 = NES, padj_79 = padj)
+
+# Merge on pathway
+cmp_sets <- inner_join(df_52, df_79, by = "pathway") |>
+  mutate(sig_cat = case_when(
+    padj_52 <  alpha & padj_79 <  alpha ~ "Both",
+    padj_52 <  alpha & padj_79 >= alpha ~ "GSE158752 only",
+    padj_52 >= alpha & padj_79 <  alpha ~ "GSE119579 only",
+    TRUE ~ "None"
+  )) |>
+  mutate(sig_cat = factor(sig_cat, levels = c("Both", "GSE158752 only", "GSE119579 only", "None")))
+
+table(cmp_sets$sig_cat)
+
+common_pathways <- cmp_sets |>
+  filter(sig_cat == "Both") |>
+  mutate(collection = ifelse(grepl("^GOBP", pathway), "GO:BP", "GO:MF"),
+         direction  = ifelse(sign(NES_52) == sign(NES_79), "same", "opposite")) |>
+  arrange(padj_52 + padj_79)
+
+common_pathways |> count(collection, direction)
+head(common_pathways, 20)
+write_csv(common_pathways, file.path(out_dir, "common_pathways.csv"))
+
+# Is the overlap of significant gene sets larger than expected? (same ORA idea as section 3)
+set_tab <- table(GSE158752 = factor(cmp_sets$padj_52 < alpha, lv),
+                 GSE119579 = factor(cmp_sets$padj_79 < alpha, lv))
+set_tab
+fisher.test(set_tab, alternative = "greater")
+```
+
+**NES-plot**
+
+```{r}
+# Scatter + smooth
+p_nes <- ggplot(cmp_sets, aes(x = NES_52, y = NES_79, color = sig_cat)) +
+  geom_point(alpha = 0.8, size = 0.8) +
+  geom_smooth(aes(group = 1), method = "lm", se = FALSE, color = "black", linewidth = 0.5) +
+  labs(x = "NES (GSE158752)", y = "NES (GSE119579)", color = "Significance",
+       title = "NES comparison: GSE158752 vs GSE119579 (fgseaMultilevel)") +
+  theme_minimal()
+p_nes
+ggsave(file.path(out_dir, "common_pathways_NES.png"), p_nes, width = 7, height = 5, dpi = 300, bg = "white")
+
+# Overall Spearman correlation of the NES scores
+spearman_cor_sets <- cor(cmp_sets$NES_52, cmp_sets$NES_79, method = "spearman", use = "complete.obs")
+spearman_cor_sets
+```
+
+Venn diagram
+
+```{r}
+venn2(n_sig_52, n_sig_79, n_shared_sets, c("GSE158752 (sets)", "GSE119579 (sets)"),
+      "Significant GO gene sets")
+```
+
+## Task 2. Extract interactions involving the seeds from the PPI database
+
+Used Multi-omics Integration Exercise as template (Approach 2: Integrate via network, step 1)
+
+1\) use significant DEGs as seed genes - **pick_seeds()**
+
+2\) Extract the interactions involving those genes - **ego(order = 1) + induced_subgraph()**
+
+3\) Apply threshold of ≥ 0.2 - **score filter (if the PPI has scores) and filter_virtual_pulldown(cutoff = 0.2)**
+
+4\) Construct network with igraph - **graph_from_data_frame()**
+
+5\) Visualize with ggraog - **plot_hub_network() and the combined plot**
+
+ALTERATIONS TO THE EX:
+
+-   A cap at 100 most significant DEGs (with padj \< 0.05) otherwise too much
+
+-   79 has only 4 DEGs (aka no network) - use an alternative network of 100 top genes by p value???
+
+-   AND MORE
+
+### **2.1 Prepare the reference PPI graph**
+
+```{r}
+load(cfg$ppi)          # MO: loads the object `ppi` with columns `from` and `to`
+head(ppi)
+
+ppi <- as.data.frame(ppi)
+
+# Confidence-score threshold from the task (only if the file has scores)
+score_col <- intersect(c("score", "confidence", "conf", "cs", "weight"), names(ppi))
+if (length(score_col) > 0) {
+  n_before <- nrow(ppi)
+  ppi <- ppi[!is.na(ppi[[score_col[1]]]) & ppi[[score_col[1]]] >= 0.2, ]
+  message("Score filter >= 0.2 on '", score_col[1], "': ", n_before, " -> ", nrow(ppi), " interactions")
+} else {
+  message("The PPI has no score column: only the pulldown cutoff (0.2) is applied.")
+}
+
+ppi <- ppi |>
+  transmute(from = strip_version(as.character(from)), to = strip_version(as.character(to)))
+
+# If the PPI uses gene symbols instead of Ensembl IDs, translate it once
+if (mean(grepl("^ENSG", head(unique(c(ppi$from, ppi$to)), 2000))) < 0.5) {
+  message("The PPI uses gene symbols: translating to Ensembl gene IDs.")
+  sym2ens <- setNames(gene_names$gene_id, gene_names$gene_name)
+  ppi <- ppi |>
+    mutate(from = unname(sym2ens[from]), to = unname(sym2ens[to])) |>
+    filter(!is.na(from), !is.na(to))
+}
+
+ppi <- ppi |> filter(from != to) |> distinct()
+
+ppi_genes <- unique(c(ppi$from, ppi$to))
+g <- graph_from_data_frame(ppi, directed = FALSE)
+g <- igraph::simplify(g)       # one edge per pair (A-B and B-A count once)
+
+c(genes = vcount(g), interactions = ecount(g))
+
+# Share of tested genes that are in the PPI. Close to 0 means the IDs do not match.
+c(GSE158752 = mean(deseq_52$gene_id %in% ppi_genes),
+  GSE119579 = mean(deseq_79$gene_id %in% ppi_genes))
+```
+
+## Task 3: Apply the virtual pulldown cutoff (≥ 0.2)
+
+#### **Functions**
+
+Using the filter_virtual_pulldown() is copied unchanged from the MO calculations
+
+**Network functions**
+
+```{r}
+filter_virtual_pulldown <- function(subGraph, parentGraph, cutoff) {
+  # require vertex attribute "name" in both graphs
+  if (is.null(V(subGraph)$name) || is.null(V(parentGraph)$name))
+    stop("Both graphs must have vertex 'name' attributes.")
+  # use "all" to ignore the direction of the connections
+  mode <- "all"
+  # collect the names of the vertices in the subgraph
+  vn <- V(subGraph)$name
+  # degree in the full graph for those vertices
+  deg_full     <- degree(parentGraph, v = vn, mode = mode)
+  # degree inside the subgraph
+  deg_internal <- degree(subGraph, mode = mode)
+  # internal degree, total degree and fraction of connections for each node
+  res <- data.frame(
+    node = vn,
+    deg_internal = deg_internal,
+    deg_full = deg_full,
+    # avoid divide-by-zero: if deg_full == 0, set fraction to NA
+    frac_internal = ifelse(deg_full > 0, deg_internal / deg_full, NA_real_),
+    stringsAsFactors = FALSE
+  )
+  # keep nodes that pass the cutoff for the fraction of their connections
+  nodes_to_keep <- res$node[!is.na(res$frac_internal) & res$frac_internal >= cutoff]
+  # create a new subgraph containing only the nodes that meet the criterion
+  filteredSubGraph <- induced_subgraph(subGraph, vids = V(subGraph)[name %in% nodes_to_keep])
+  # include the fraction as a vertex attribute on the new graph
+  V(filteredSubGraph)$frac_internal <- res$frac_internal[match(V(filteredSubGraph)$name, res$node)]
+  filteredSubGraph
+}
+
+# MO step 1 wrapped in a function: seeds -> first neighbours -> filter
+virtual_pulldown <- function(seeds, cutoff = 0.2) {
+  seeds <- intersect(seeds, V(g)$name)
+  if (length(seeds) == 0) return(induced_subgraph(g, vids = integer(0)))
+  seed_neighbors <- ego(graph = g, order = 1, nodes = V(g)[name %in% seeds], mode = "all")
+  sub_nodes_names <- unique(unlist(lapply(seed_neighbors, as_ids)))
+  g_sub <- induced_subgraph(g, vids = V(g)[name %in% sub_nodes_names])
+  filter_virtual_pulldown(g_sub, g, cutoff)
+}
+
+```
+
+## Task 4: Construct the networks with igraph + compare hubs
+
+```{r}
+# MO: restrict the ranking to genes that can participate in the PPI, then take the top X
+pick_seeds <- function(res, n_top = 100, significant_only = TRUE) {
+  in_ppi <- res |> filter(gene_id %in% ppi_genes)
+  if (significant_only) in_ppi <- in_ppi |> filter(!is.na(padj), padj < alpha)
+  in_ppi |> arrange(pvalue) |> slice_head(n = n_top) |> pull(gene_id)
+}
+
+# Add node information used for hubs and plots
+annotate_network <- function(gp, seeds) {
+  V(gp)$symbol      <- symbol_of(V(gp)$name)
+  V(gp)$type        <- ifelse(V(gp)$name %in% seeds, "seed", "partner")
+  V(gp)$degree      <- degree(gp)
+  V(gp)$betweenness <- betweenness(gp, directed = FALSE)
+  gp
+}
+
+hub_table <- function(gp, n = 20) {
+  tibble(gene_id = V(gp)$name, gene_name = V(gp)$symbol, type = V(gp)$type,
+         degree = V(gp)$degree, betweenness = round(V(gp)$betweenness, 1)) |>
+    arrange(desc(degree), desc(betweenness)) |>
+    slice_head(n = n)
+}
+```
+
+### 4.1 Build the networks + compare Danis supplied edge list
+
+```{r}
+n_top <- 100
+
+seeds_52        <- pick_seeds(deseq_52, n_top, significant_only = TRUE)
+seeds_79_strict <- pick_seeds(deseq_79, n_top, significant_only = TRUE)    # the 4 DEGs (those in the PPI)
+seeds_79        <- pick_seeds(deseq_79, n_top, significant_only = FALSE)   # exploratory: top 100 by p-value
+
+c(seeds_52 = length(seeds_52), seeds_79_strict = length(seeds_79_strict), seeds_79 = length(seeds_79))
+
+# How many DEGs can be used at all?
+c(DEGs_52_in_PPI = sum(deseq_52$gene_id[which(deseq_52$padj < alpha)] %in% ppi_genes),
+  DEGs_79_in_PPI = sum(deseq_79$gene_id[which(deseq_79$padj < alpha)] %in% ppi_genes))
+
+# Deviation: describe the two exported networks separately. The exports lack
+# scores, isolated seeds and filtering metadata. Never infer cutoffs from filenames.
+if (has_dani) {
+  read_edges <- function(path) {
+    x <- read.delim(path, colClasses = "character")
+    stopifnot(all(c("from", "to") %in% names(x)))
+    e <- transmute(x, from = strip_version(trimws(from)), to = strip_version(trimws(to))) |>
+      filter(!is.na(from), !is.na(to), nzchar(from), nzchar(to), from != to) |>
+      transmute(a = pmin(from, to), b = pmax(from, to)) |> distinct()
+    list(rows = nrow(x), edges = e, graph = graph_from_data_frame(e, directed = FALSE))
+  }
+  supplied <- list(GSE119579 = read_edges(cfg$dani_net_79), GSE158752 = read_edges(cfg$dani_net_52))
+  supplied_summary <- imap_dfr(supplied, ~ tibble(dataset = .y, file_rows = .x$rows,
+    observed_nodes = vcount(.x$graph), distinct_edges = ecount(.x$graph)))
+  print(supplied_summary)
+  supplied_degree <- imap_dfr(supplied, ~ tibble(dataset = .y, gene_id = V(.x$graph)$name,
+    degree = as.integer(degree(.x$graph)))) |>
+    group_by(dataset) |> mutate(rank = min_rank(desc(degree))) |> ungroup()
+  # If all degrees tie, no hub is distinguished by degree.
+  supplied_hubs <- supplied_degree |> group_by(dataset) |>
+    filter(n_distinct(degree) > 1, degree > 1, rank <= 20) |> ungroup()
+  shared_supplied <- inner_join(filter(supplied_hubs, dataset == "GSE119579"),
+    filter(supplied_hubs, dataset == "GSE158752"), by = "gene_id", suffix = c("_79", "_52"))
+  shared_edges <- inner_join(supplied[[1]]$edges, supplied[[2]]$edges, by = c("a", "b"))
+  print(tibble(shared_nodes = length(intersect(V(supplied[[1]]$graph)$name,
+    V(supplied[[2]]$graph)$name)), shared_edges = nrow(shared_edges), shared_hubs = nrow(shared_supplied)))
+  write_csv(supplied_summary, file.path(out_dir, "supplied_network_sizes.csv"))
+  write_csv(supplied_degree, file.path(out_dir, "supplied_network_degrees.csv"))
+  write_csv(shared_supplied, file.path(out_dir, "supplied_shared_hubs.csv"))
+}
+net_52 <- virtual_pulldown(seeds_52)
+net_79 <- virtual_pulldown(seeds_79)
+network_source <- "Rebuilt using matched network settings; top-100 comparison is exploratory"
+network_source
+
+net_52        <- annotate_network(net_52, seeds_52)
+net_79        <- annotate_network(net_79, seeds_79)
+net_79_strict <- annotate_network(virtual_pulldown(seeds_79_strict), seeds_79_strict)
+
+network_summary <- tibble(
+  network = c("GSE158752", "GSE119579 (exploratory)", "GSE119579 (strict, 4 DEGs)"),
+  seeds   = c(sum(V(net_52)$type == "seed"), sum(V(net_79)$type == "seed"),
+              sum(V(net_79_strict)$type == "seed")),
+  nodes   = c(vcount(net_52), vcount(net_79), vcount(net_79_strict)),
+  edges   = c(ecount(net_52), ecount(net_79), ecount(net_79_strict))
+)
+network_summary
+write_csv(network_summary, file.path(out_dir, "network_summary.csv"))
+```
+
+### 4.2 Rank network hubs
+
+Hub = protein with a high degree aka many interaction proteins
+
+Betweenness = how often a protein lies on the shortest path between 2 other proteins (bridge). \
+partner hub isnot a DEG necessarely (it connects many DEGs)
+
+```{r}
+hubs_52        <- hub_table(net_52)
+hubs_79        <- hub_table(net_79)
+hubs_79_strict <- hub_table(net_79_strict)
+
+hubs_52
+hubs_79
+hubs_79_strict
+
+write_csv(hubs_52, file.path(out_dir, "hubs_GSE158752.csv"))
+write_csv(hubs_79, file.path(out_dir, "hubs_GSE119579_exploratory.csv"))
+write_csv(hubs_79_strict, file.path(out_dir, "hubs_GSE119579_strict.csv"))
+```
+
+### 4.3 Compare nodes + edges + hubs ACROSS the rebuilt networks
+
+```{r}
+nodes_52 <- V(net_52)$name
+nodes_79 <- V(net_79)$name
+shared_nodes <- intersect(nodes_52, nodes_79)
+
+# Shared hubs: among the top 20 of both networks
+shared_hubs <- inner_join(hubs_52 |> dplyr::select(gene_id, gene_name, type_52 = type, degree_52 = degree),
+                          hubs_79 |> dplyr::select(gene_id, type_79 = type, degree_79 = degree),
+                          by = "gene_id")
+shared_hubs
+write_csv(shared_hubs, file.path(out_dir, "shared_hubs.csv"))
+
+# Shared interactions
+net_shared <- igraph::intersection(net_52, net_79, keep.all.vertices = FALSE)
+net_shared <- delete_vertices(net_shared, which(degree(net_shared) == 0))
+
+# Is the node overlap larger than expected by chance? Universe = all PPI genes
+node_tab <- table(net_52 = factor(ppi_genes %in% nodes_52, lv),
+                  net_79 = factor(ppi_genes %in% nodes_79, lv))
+node_tab
+ft_nodes <- fisher.test(node_tab, alternative = "greater")
+ft_nodes
+
+# Do shared proteins have a similar degree in both networks?
+deg_cmp <- tibble(gene_id   = shared_nodes,
+                  degree_52 = V(net_52)$degree[match(shared_nodes, nodes_52)],
+                  degree_79 = V(net_79)$degree[match(shared_nodes, nodes_79)])
+spearman_degree <- if (nrow(deg_cmp) >= 3) {
+  cor(deg_cmp$degree_52, deg_cmp$degree_79, method = "spearman")
+} else NA_real_
+
+network_comparison <- tibble(
+  n_shared_nodes      = length(shared_nodes),
+  # tibble() evaluates its arguments in order, so the column gets its own name
+  # (n_shared_nodes); otherwise the next line would use the column, not the vector
+  jaccard_nodes       = length(shared_nodes) / length(union(nodes_52, nodes_79)),
+  shared_interactions = ecount(net_shared),
+  shared_hubs_top20   = nrow(shared_hubs),
+  node_overlap_odds   = unname(ft_nodes$estimate),
+  node_overlap_p      = ft_nodes$p.value,
+  degree_spearman     = spearman_degree
+)
+network_comparison
+write_csv(network_comparison, file.path(out_dir, "network_comparison.csv"))
+```
+
+## Task 5: Visualize the networks using ggraph
+
+MANY nodes in the full pulldown
+
+-   just show 60 nodes with highest degree + links between them
+
+```{r}
+plot_hub_network <- function(gp, title, n_show = 60, n_label = 15) {
+  if (vcount(gp) == 0) return(ggplot() + labs(title = paste(title, "- empty network")) + theme_void())
+  top <- V(gp)$name[order(-V(gp)$degree)][seq_len(min(n_show, vcount(gp)))]
+  sg  <- induced_subgraph(gp, vids = V(gp)[name %in% top])
+  lab <- top[seq_len(min(n_label, length(top)))]
+  V(sg)$label <- ifelse(V(sg)$name %in% lab, V(sg)$symbol, "")
+  set.seed(42)
+  ggraph(sg, layout = "fr") +
+    geom_edge_link(colour = "grey75", alpha = 0.5) +
+    geom_node_point(aes(size = degree, colour = type)) +
+    geom_node_text(aes(label = label), repel = TRUE, size = 3) +
+    scale_colour_manual(values = c("seed" = "firebrick", "partner" = "steelblue")) +
+    labs(title = title, colour = NULL, size = "Degree") +
+    theme_graph(base_family = "sans")
+}
+
+p_net_52 <- plot_hub_network(net_52, "GSE158752: hubs of the DEG pulldown network")
+p_net_79 <- plot_hub_network(net_79, "GSE119579 (exploratory): hubs of the pulldown network")
+p_net_79_strict <- plot_hub_network(net_79_strict, "GSE119579 (strict, 4 DEGs): pulldown network")
+p_net_52
+p_net_79
+p_net_79_strict
+
+ggsave(file.path(out_dir, "network_GSE158752.png"), p_net_52, width = 9, height = 8, dpi = 300, bg = "white")
+ggsave(file.path(out_dir, "network_GSE119579_exploratory.png"), p_net_79, width = 9, height = 8, dpi = 300, bg = "white")
+ggsave(file.path(out_dir, "network_GSE119579_strict.png"), p_net_79_strict, width = 9, height = 8, dpi = 300, bg = "white")
+```
+
+### 5.1 Combined hub plot
+
+```{r}
+# One combined network: the top hubs of both datasets, coloured by where they occur
+top_n_each <- 40
+top_52 <- V(net_52)$name[order(-V(net_52)$degree)][seq_len(min(top_n_each, vcount(net_52)))]
+top_79 <- V(net_79)$name[order(-V(net_79)$degree)][seq_len(min(top_n_each, vcount(net_79)))]
+comb_nodes <- union(top_52, top_79)
+
+g_comb <- induced_subgraph(g, vids = V(g)[name %in% comb_nodes])
+V(g_comb)$symbol <- symbol_of(V(g_comb)$name)
+V(g_comb)$found_in <- case_when(
+  V(g_comb)$name %in% nodes_52 & V(g_comb)$name %in% nodes_79 ~ "both networks",
+  V(g_comb)$name %in% nodes_52                                ~ "GSE158752 only",
+  TRUE                                                        ~ "GSE119579 only"
+)
+V(g_comb)$is_seed <- ifelse(V(g_comb)$name %in% c(seeds_52, seeds_79), "seed", "partner")
+V(g_comb)$degree  <- degree(g_comb)
+
+set.seed(42)
+p_comb <- ggraph(g_comb, layout = "fr") +
+  geom_edge_link(colour = "grey80", alpha = 0.5) +
+  geom_node_point(aes(colour = found_in, shape = is_seed, size = degree)) +
+  geom_node_text(aes(label = symbol), repel = TRUE, size = 2.6) +
+  scale_colour_manual(values = c("both networks" = "firebrick", "GSE158752 only" = "steelblue",
+                                 "GSE119579 only" = "darkorange")) +
+  labs(title = "Top hubs of both pulldown networks", colour = "Found in", shape = NULL, size = "Degree") +
+  theme_graph(base_family = "sans")
+p_comb
+ggsave(file.path(out_dir, "network_combined_hubs.png"), p_comb, width = 10, height = 9, dpi = 300, bg = "white")
+```
+
+## Task 6: Multiomics: Compare DESeq2 (genes) vs DEXSeq (isoforms)
+
+Only works when both DEXSeq files are in the cfg
+
+#### Status
+
+```{r}
+if (has_dexseq) {
+  message("DEXSeq results found: running the multiomics section.")
+} else {
+  message("SKIPPED: DEXSeq results not found.\nExpected:\n  ", cfg$dexseq_79, "\n  ", cfg$dexseq_52,
+          "\nCheck the paths to both transcript-level TSVs and render again.")
+}
+```
+
+### 6.1 Load DEXSeq + summarize transcripts by gene 
+
+Using Transcriptomic ex part 2 - "Compare to Differential Expression".
+
+-   Each gene –\> keep isoforms with smallest p value
+
+-   Recompute the FDR ACROSS genes with p.adjust() (old padj was adjusted ACROSS isoforms)
+
+Deviations from the ex:
+
+-   fill out
+
+#### Read DEXSeq
+
+```{r}
+#| eval: !expr has_dexseq
+read_dexseq <- function(path) {
+  ext <- tolower(tools::file_ext(path))
+  x <- if (ext == "rds") {
+    readRDS(path)
+  } else if (ext %in% c("rdata", "rda")) {
+    e <- new.env(); load(path, envir = e); get(ls(e)[1], envir = e)
+  } else if (ext == "csv") {
+    read.csv(path, check.names = FALSE)
+  } else {
+    read.delim(path, check.names = FALSE)
+  }
+  if (!is.data.frame(x)) {            # a DEXSeqResults object
+    suppressPackageStartupMessages(library(DEXSeq))
+    x <- as.data.frame(x)
+  }
+  stopifnot(all(c("EnsemblGeneID", "EnsemblTranscriptID", "stat", "pvalue", "padj") %in% names(x)))
+  lfc_col <- grep("^log2fold", names(x), value = TRUE)[1]
+  # Retain native transcript-usage contrast; no cross-study sign comparison.
+  tibble(gene_id    = strip_version(as.character(x$EnsemblGeneID)),
+         isoform_id = as.character(x$EnsemblTranscriptID),
+         stat       = x$stat,
+         log2FC     = if (is.na(lfc_col)) NA_real_ else x[[lfc_col]],
+         pvalue     = x$pvalue,
+         padj       = x$padj)
+}
+
+dexseqResult_79 <- read_dexseq(cfg$dexseq_79)
+dexseqResult_52 <- read_dexseq(cfg$dexseq_52)
+
+to_gene_level <- function(dexseqResult) {
+  dexseqResult %>%
+    # Remove rows with NULL values in stat column
+    filter(is.finite(stat), is.finite(pvalue)) %>%
+    # Group by gene to include all the corresponding isoforms
+    group_by(gene_id) %>%
+    # For each gene, keep only the single isoform with the smallest p-value
+    slice_min(order_by = pvalue, n = 1, with_ties = FALSE) %>%
+    ungroup() %>%
+    # Recalculate FDR across genes using those per-gene minimal p-values
+    mutate(padj = p.adjust(pvalue, method = "fdr"))
+}
+
+dexseq_79 <- to_gene_level(dexseqResult_79)
+dexseq_52 <- to_gene_level(dexseqResult_52)
+
+dexseq_counts <- tibble(
+  dataset         = c("GSE119579", "GSE158752"),
+  isoforms_tested = c(sum(!is.na(dexseqResult_79$pvalue)), sum(!is.na(dexseqResult_52$pvalue))),
+  sig_isoforms    = c(sum(dexseqResult_79$padj < alpha, na.rm = TRUE), sum(dexseqResult_52$padj < alpha, na.rm = TRUE)),
+  genes_tested    = c(nrow(dexseq_79), nrow(dexseq_52)),
+  sig_genes       = c(sum(dexseq_79$padj < alpha), sum(dexseq_52$padj < alpha))
+)
+dexseq_counts
+write_csv(dexseq_counts, file.path(out_dir, "dexseq_counts.csv"))
+
+# Top 5 genes per dataset
+dexseq_52 |> arrange(padj) |> slice_head(n = 5) |> mutate(gene_name = symbol_of(gene_id))
+dexseq_79 |> arrange(padj) |> slice_head(n = 5) |> mutate(gene_name = symbol_of(gene_id))
+```
+
+### 6.2 Integrate p values within each dataset (Joint table PER dataset) 
+
+Using the omics ex - Approach 1: Integrate via p-values
+
+-   jointDiffRes = 1 row per gene with pvalue_deseq2 + pvalue_dexseq
+
+-   made with inner_join() (keep only genes tested by BOTH methdos) - similar filtering used in DESeq2 (DEXSeq only test genes with AT LEAST 2 expressed isoforms)
+
+-   p values are combined with Fishers sum of logs+ all 3 sets adjusted using **p.adjust()**
+
+ALTERATIONS:
+
+-   P values of exact 0 –\> become 1e-300 (sumlog() + -log10() doesnt work with 0)
+
+-   padj (DESeq2) is recomputed on shared genes (and not ALL genes like in Kostas - genes 4 and 5302)
+
+#### Joint tables
+
+```{r}
+#| eval: !expr has_dexseq
+make_joint <- function(deseq, dexseq) {
+  jointDiffRes <- inner_join(
+    deseq  |> dplyr::select(gene_id, pvalue_deseq2 = pvalue),
+    dexseq |> dplyr::select(gene_id, pvalue_dexseq = pvalue),
+    by = "gene_id"
+  ) |>
+    mutate(pvalue_deseq2 = pmax(pvalue_deseq2, 1e-300),
+           pvalue_dexseq = pmax(pvalue_dexseq, 1e-300))
+
+  jointDiffRes |>
+    rowwise() |>
+    mutate(joint_pval_fisher = metap::sumlog(c(pvalue_deseq2, pvalue_dexseq))$p) |>
+    ungroup() |>
+    mutate(
+      padj_deseq2 = p.adjust(pvalue_deseq2, method = "BH"),
+      padj_dexseq = p.adjust(pvalue_dexseq, method = "BH"),
+      padj_joint  = p.adjust(joint_pval_fisher, method = "BH"),
+      sig_deseq2  = padj_deseq2 < 0.05,
+      sig_dexseq  = padj_dexseq < 0.05,
+      sig_joint   = padj_joint  < 0.05
+    )
+}
+
+joint <- list(GSE119579 = make_joint(deseq_79, dexseq_79),
+              GSE158752 = make_joint(deseq_52, dexseq_52))
+
+# How many significant genes are found by each of the 3 analyses,
+# and how many are uniquely significant after integration?
+integration_genes <- imap_dfr(joint, ~ tibble(
+  dataset      = .y,
+  genes        = nrow(.x),
+  DESeq2       = sum(.x$sig_deseq2),
+  DEXSeq       = sum(.x$sig_dexseq),
+  Joint        = sum(.x$sig_joint),
+  unique_joint = sum(.x$sig_joint & !.x$sig_deseq2 & !.x$sig_dexseq)
+))
+integration_genes
+write_csv(integration_genes, file.path(out_dir, "multiomics_integration_genes.csv"))
+```
+
+### 6.3: Run 4 comparisons (Fisher, Wilcoxon, Spearman)
+
+|               | GSE119579 | GSE158752 |
+|---------------|-----------|-----------|
+| Gene layer    | DESeq2_79 | DESeq2_52 |
+| Isoform layer | DEXSeq_79 | DEXSeq_52 |
+
+1.  Within GSE119579: DESeq2_79 vs DEXSeq_79
+2.  Within GSE158752: DESeq2_52 vs DEXSeq_52
+3.  Across, gene layer: DESeq2_52 vs DESeq2_79
+4.  Across, isoform layer: DEXSeq_52 vs DEXSeq_79
+
+ADDED:
+
+-   Wilcoxon test:
+
+    -   Genes are split into "significant in A" and "not significant in A". A one-sided Wilcoxon rank-sum test then asks whether the significant group has higher −log10(p) in B. It is run in both directions (A→B and B→A). With fewer than 3 significant genes the result is NA
+
+-   Spearman corr of -log10(p) over all shared genes added (cutoff)
+
+-   PADJ used:
+
+    -   comparisons 1+2 use joint tables from **Joint table PER dataset + p value integration**
+
+    -   comparisons 3 uses the one from Kostas
+
+    -   Comparison 4 uses gene level DEXSeq padj from **Load DEXSeq + summarize to gene level**
+
+#### 4 comparisons
+
+```{r}
+#| eval: !expr has_dexseq
+compare_pair <- function(A, B, nameA, nameB, label) {
+  # Gene universe = genes present in BOTH results
+  both_ab <- inner_join(A |> dplyr::select(gene_id, p_A = pvalue, padj_A = padj),
+                        B |> dplyr::select(gene_id, p_B = pvalue, padj_B = padj),
+                        by = "gene_id") |>
+    mutate(sig_A   = !is.na(padj_A) & padj_A < alpha,
+           sig_B   = !is.na(padj_B) & padj_B < alpha,
+           score_A = -log10(pmax(p_A, 1e-300)),
+           score_B = -log10(pmax(p_B, 1e-300)))
+
+  contig <- table(factor(both_ab$sig_A, lv), factor(both_ab$sig_B, lv), dnn = c(nameA, nameB))
+  ft <- fisher.test(contig, alternative = "greater")
+  sp <- cor(both_ab$score_A, both_ab$score_B, method = "spearman")
+
+  wil <- function(sig, score) {
+    if (sum(sig) < 3 || sum(!sig) < 3) return(NA_real_)
+    wilcox.test(score[sig], score[!sig], alternative = "greater")$p.value
+  }
+
+  list(
+    summary = tibble(
+      comparison = label, A = nameA, B = nameB,
+      universe = nrow(both_ab),
+      sig_A = sum(both_ab$sig_A), sig_B = sum(both_ab$sig_B),
+      overlap = sum(both_ab$sig_A & both_ab$sig_B),
+      fisher_odds = unname(ft$estimate), fisher_p = ft$p.value,
+      spearman_rho = sp,
+      wilcox_p_A_to_B = wil(both_ab$sig_A, both_ab$score_B),
+      wilcox_p_B_to_A = wil(both_ab$sig_B, both_ab$score_A)
+    ),
+    table = contig,
+    both  = both_ab
+  )
+}
+
+# Within-dataset inputs come from the joint tables (same genes, padj recomputed)
+j79 <- joint$GSE119579
+j52 <- joint$GSE158752
+
+cmp <- list(
+  within_79 = compare_pair(
+    j79 |> transmute(gene_id, pvalue = pvalue_deseq2, padj = padj_deseq2),
+    j79 |> transmute(gene_id, pvalue = pvalue_dexseq, padj = padj_dexseq),
+    "DESeq2_79", "DEXSeq_79", "1. Within GSE119579"),
+  within_52 = compare_pair(
+    j52 |> transmute(gene_id, pvalue = pvalue_deseq2, padj = padj_deseq2),
+    j52 |> transmute(gene_id, pvalue = pvalue_dexseq, padj = padj_dexseq),
+    "DESeq2_52", "DEXSeq_52", "2. Within GSE158752"),
+  across_gene = compare_pair(deseq_52,  deseq_79,  "DESeq2_52", "DESeq2_79", "3. Across, gene layer"),
+  across_iso  = compare_pair(dexseq_52, dexseq_79, "DEXSeq_52", "DEXSeq_79", "4. Across, isoform layer")
+)
+
+four_comparisons <- map_dfr(cmp, "summary")
+four_comparisons
+write_csv(four_comparisons, file.path(out_dir, "multiomics_four_comparisons.csv"))
+
+# The four contingency tables
+map(cmp, "table")
+```
+
+#### Wilcoxon plot 
+
+```{r}
+#| eval: !expr has_dexseq
+wilcox_long <- map_dfr(cmp, function(x) {
+  x$both |>
+    transmute(comparison = paste0(x$summary$comparison, "\nA = ", x$summary$A, ", B = ", x$summary$B),
+              group = ifelse(sig_A, "significant in A", "not significant in A"),
+              score_B)
+})
+
+p_wilcox <- ggplot(wilcox_long, aes(x = group, y = score_B, fill = group)) +
+  geom_boxplot(outlier.size = 0.3) +
+  facet_wrap(~ comparison, scales = "free_y") +
+  scale_fill_manual(values = c("significant in A" = "firebrick", "not significant in A" = "grey75")) +
+  labs(x = NULL, y = "-log10(p) in B", fill = NULL,
+       title = "Do genes significant in A have more evidence in B?") +
+  theme_minimal() +
+  theme(legend.position = "bottom", axis.text.x = element_blank())
+p_wilcox
+ggsave(file.path(out_dir, "multiomics_wilcoxon_boxplots.png"), p_wilcox,
+       width = 10, height = 7, dpi = 300, bg = "white")
+```
+
+#### Venn multiomics
+
+```{r}
+#| eval: !expr has_dexseq
+for (x in cmp) {
+  venn2(x$summary$sig_A, x$summary$sig_B, x$summary$overlap,
+        c(x$summary$A, x$summary$B), x$summary$comparison)
+}
+```
+
+### 6.4: Compare enrichment at the gene set level
+
+Using Multiomics ex - **"Gene-set-level analysis"**
+
+-   with helper functions `create_stats()`, `run_fgsea()` and `sig_paths()`
+
+-   ranking is -log10(p) with scoreTyoe = "pos" (for GO:BP and GO:MF)
+
+DEVIATIONS
+
+-   Run on both datasets (6 fgsea runs, not 3)
+
+-   added: significant genes shared in both datasets, per layer
+
+-   p values caooed at 1e-300
+
+#### multiomics fgsea
+
+```{r}
+#| eval: !expr has_dexseq
+create_stats <- function(df, pvalue_col, id_col = "gene_id") {
+  s <- -log10(df[[pvalue_col]])
+  names(s) <- df[[id_col]]
+  # In case of duplicate gene IDs, keep the strongest evidence
+  s <- tapply(s, names(s), max)
+  sort(s, decreasing = TRUE)
+}
+
+run_fgsea <- function(stats, pathways, minSize = 15, maxSize = 5000) {
+  fgseaMultilevel(pathways = pathways, stats = stats,
+                  scoreType = "pos", minSize = minSize, maxSize = maxSize) |>
+    arrange(padj)
+}
+
+sig_paths <- function(fgsea_res, alpha = 0.05) {
+  fgsea_res %>% filter(padj < alpha) %>% pull(pathway) %>% unique()
+}
+
+fgsea_mo_file <- file.path(out_dir, "fgsea_multiomics.rds")
+if (file.exists(fgsea_mo_file) && !rerun) {
+  fg_mo <- readRDS(fgsea_mo_file)
+} else {
+  fg_mo <- map(joint, function(j) list(
+    deseq2 = run_fgsea(create_stats(j, "pvalue_deseq2"),     GO_list),
+    dexseq = run_fgsea(create_stats(j, "pvalue_dexseq"),     GO_list),
+    joint  = run_fgsea(create_stats(j, "joint_pval_fisher"), GO_list)
+  ))
+  saveRDS(fg_mo, fgsea_mo_file)
+}
+
+sets_mo <- map(fg_mo, ~ map(.x, sig_paths))
+
+# How many significant gene sets per analysis, and how many only after integration?
+integration_sets <- imap_dfr(sets_mo, ~ tibble(
+  dataset      = .y,
+  DESeq2       = length(.x$deseq2),
+  DEXSeq       = length(.x$dexseq),
+  Joint        = length(.x$joint),
+  shared_DESeq2_DEXSeq = length(intersect(.x$deseq2, .x$dexseq)),
+  unique_joint = length(setdiff(.x$joint, union(.x$deseq2, .x$dexseq)))
+))
+integration_sets
+write_csv(integration_sets, file.path(out_dir, "multiomics_integration_gene_sets.csv"))
+
+# Gene sets that are significant only after integration
+unique_joint_sets <- map(sets_mo, ~ setdiff(.x$joint, union(.x$deseq2, .x$dexseq)))
+unique_joint_sets
+
+# Gene sets significant in BOTH datasets, per layer
+shared_sets_layers <- list(
+  DESeq2 = intersect(sets_mo$GSE119579$deseq2, sets_mo$GSE158752$deseq2),
+  DEXSeq = intersect(sets_mo$GSE119579$dexseq, sets_mo$GSE158752$dexseq),
+  Joint  = intersect(sets_mo$GSE119579$joint,  sets_mo$GSE158752$joint)
+)
+lengths(shared_sets_layers)
+shared_sets_layers
+write_csv(enframe(shared_sets_layers, "layer", "pathway") |> unnest(pathway),
+          file.path(out_dir, "multiomics_shared_gene_sets.csv"))
+```
+
+### 6.5 Integrate DESeq2 + DEXSeq via the network
+
+Using multiomics ex - **Approach 2: Integrate via network** (steps 1-4)
+
+-   seeds = top 100 DESeq2 + top 100 DEXSeq genes
+
+-   Virtual pulldown with 0.2 cutoff
+
+-   Lovain clustering (res 0.4)
+
+-   Fisher enrichment of each cluster (for DESeq2 - DEXSeq significant genes)
+
+-   GO:BP for the best clusters using fora()
+
+DEVIATIONS:
+
+-   all steps wrapped in 1 functions –\> run per dataset
+
+-   `enrich_method()` takes `universe` as an argument (and not a global variable as i think it did in the ex???)
+
+-   Added node overlap between 2 dataset networks
+
+#### Multiomics network functions
+
+```{r}
+#| eval: !expr has_dexseq
+enrich_method <- function(sig_set, clusters_df, universe, min_size = 10) {
+  res <- lapply(sort(unique(clusters_df$cluster)), function(k) {
+    # genes in this cluster k
+    genes_cl <- clusters_df$gene_id[clusters_df$cluster == k]
+    # skip small clusters
+    if (length(genes_cl) < min_size) return(NULL)
+    # genes outside the cluster (background = universe minus cluster)
+    other <- setdiff(universe, genes_cl)
+    # 2x2 contingency table entries for Fisher's exact test (over-representation)
+    a <- sum(genes_cl %in% sig_set)
+    b <- length(genes_cl) - a
+    c <- sum(other %in% sig_set)
+    d <- length(other) - c
+    # Fisher test: is the cluster enriched for sig_set?
+    ft <- fisher.test(matrix(c(a, b, c, d), nrow = 2), alternative = "greater")
+    # collect results for this cluster
+    data.frame(cluster = k, size = length(genes_cl), a, b, c, d,
+               pval = ft$p.value, odds = unname(ft$estimate))
+  })
+  # bind per-cluster rows; adjust p-values across clusters
+  res <- bind_rows(res)
+  if (nrow(res)) res <- mutate(res, padj = p.adjust(pval, method = "BH"))
+  res
+}
+
+run_multiomics_network <- function(jointDiffRes) {
+  # Restrict the ranking to genes that can participate in the PPI network
+  in_ppi <- jointDiffRes |> filter(gene_id %in% ppi_genes)
+
+  top100_deseq2 <- in_ppi |> arrange(pvalue_deseq2) |> slice_head(n = 100) |> pull(gene_id)
+  top100_dexseq <- in_ppi |> arrange(pvalue_dexseq) |> slice_head(n = 100) |> pull(gene_id)
+  overlap_genes <- intersect(top100_deseq2, top100_dexseq)
+
+  # Step 1: virtual pulldown
+  seeds  <- unique(c(top100_deseq2, top100_dexseq))
+  g_filt <- virtual_pulldown(seeds, cutoff = 0.2)
+
+  # Step 2: cluster results
+  cl <- cluster_louvain(g_filt, weights = NULL, resolution = 0.4)
+  cluster_vec <- membership(cl)
+  V(g_filt)$cluster <- factor(cluster_vec)
+
+  clusters_df <- data.frame(gene_id = names(cluster_vec),
+                            cluster = as.integer(cluster_vec),
+                            stringsAsFactors = FALSE)
+
+  # Step 3: enrichment
+  sig_de   <- jointDiffRes$gene_id[jointDiffRes$padj_deseq2 < alpha]
+  sig_dx   <- jointDiffRes$gene_id[jointDiffRes$padj_dexseq < alpha]
+  universe <- clusters_df$gene_id
+
+  res_de <- enrich_method(sig_de, clusters_df, universe)
+  res_dx <- enrich_method(sig_dx, clusters_df, universe)
+  if (nrow(res_de)) res_de <- mutate(res_de, method = "DESeq2")
+  if (nrow(res_dx)) res_dx <- mutate(res_dx, method = "DEXSeq")
+
+  list(g_filt = g_filt, clusters_df = clusters_df,
+       enrich_all = bind_rows(res_de, res_dx),
+       n_overlap_top100 = length(overlap_genes))
+}
+```
+
+#### Multiomics network
+
+```{r}
+#| eval: !expr has_dexseq
+net_mo <- map(joint, run_multiomics_network)
+
+# How many genes overlap between the two top-100 lists?
+map_int(net_mo, "n_overlap_top100")
+
+# Cluster sizes
+map(net_mo, ~ sort(table(V(.x$g_filt)$cluster), decreasing = TRUE))
+
+multiomics_network_summary <- imap_dfr(net_mo, ~ tibble(
+  dataset = .y, top100_overlap = .x$n_overlap_top100,
+  nodes = vcount(.x$g_filt), edges = ecount(.x$g_filt),
+  clusters = n_distinct(.x$clusters_df$cluster)
+))
+multiomics_network_summary
+write_csv(multiomics_network_summary, file.path(out_dir, "multiomics_network_summary.csv"))
+```
+
+**Multiomics network plot**
+
+```{r}
+#| eval: !expr has_dexseq
+enrich_all <- imap_dfr(net_mo, ~ .x$enrich_all |> mutate(dataset = .y))
+write_csv(enrich_all, file.path(out_dir, "multiomics_cluster_enrichment.csv"))
+
+if (nrow(enrich_all) > 0) {
+  plot_df <- enrich_all |>
+    mutate(mlog10_padj = -log10(padj),
+           cluster = as.factor(cluster),
+           # Added: an infinite odds ratio (no significant gene outside the
+           # cluster) cannot be drawn, so it is capped at the largest finite value
+           odds = ifelse(is.infinite(odds), max(c(odds[is.finite(odds)], 1)), odds))
+
+  p_clusters <- ggplot(plot_df, aes(x = method, y = cluster)) +
+    geom_point(aes(size = odds, fill = mlog10_padj), shape = 21, alpha = 0.9, stroke = 0.2) +
+    scale_size_area(name = "Odds ratio", max_size = 10) +
+    scale_fill_viridis_c(name = expression(-log[10]("FDR"))) +
+    facet_wrap(~ dataset, scales = "free_y") +
+    labs(title = "DESeq2/DEXSeq enrichment by cluster", x = NULL, y = "Cluster ID") +
+    theme_minimal(base_size = 12) +
+    theme(panel.grid.minor = element_blank(),
+          axis.text.y = element_text(size = 8),
+          legend.position = "bottom",
+          legend.box = "vertical")
+  print(p_clusters)
+  ggsave(file.path(out_dir, "multiomics_cluster_enrichment.png"), p_clusters,
+         width = 9, height = 6, dpi = 300, bg = "white")
+}
+```
+
+**Multiomics: cluster function**
+
+```{r}
+#| eval: !expr has_dexseq
+# Step 4: assign biological function to the cluster most enriched for each method
+best_cluster_function <- function(x, which_method) {
+  if (nrow(x$enrich_all) == 0) return(NULL)
+  best <- x$enrich_all %>%
+    filter(method == which_method, !is.na(pval)) |>
+    slice_min(pval, n = 1, with_ties = FALSE)
+  if (nrow(best) == 0) return(NULL)
+  # target
+  genes_cluster <- x$clusters_df |> filter(cluster == best$cluster) |> pull(gene_id)
+  # background
+  universe <- unique(x$clusters_df$gene_id)
+  BP_gsea  <- fora(BP_list, genes_cluster, universe)
+  top10_bp <- head(BP_gsea[order(BP_gsea$padj, BP_gsea$pval), ], 10)
+  list(best = best, top10 = top10_bp$pathway)
+}
+
+cluster_functions <- list(
+  GSE119579_DESeq2 = best_cluster_function(net_mo$GSE119579, "DESeq2"),
+  GSE119579_DEXSeq = best_cluster_function(net_mo$GSE119579, "DEXSeq"),
+  GSE158752_DESeq2 = best_cluster_function(net_mo$GSE158752, "DESeq2"),
+  GSE158752_DEXSeq = best_cluster_function(net_mo$GSE158752, "DEXSeq")
+)
+cluster_functions
+
+# Added: do the two datasets' multiomics networks share nodes?
+mo_nodes_79 <- V(net_mo$GSE119579$g_filt)$name
+mo_nodes_52 <- V(net_mo$GSE158752$g_filt)$name
+mo_tab <- table(net_79 = factor(ppi_genes %in% mo_nodes_79, lv),
+                net_52 = factor(ppi_genes %in% mo_nodes_52, lv))
+mo_tab
+fisher.test(mo_tab, alternative = "greater")
+```
+
+## Results summary
+
+```{r}
+summary_tab <- tribble(
+  ~result,                                             ~value,
+  "Genes tested in both datasets",                     length(univ),
+  "DEGs GSE158752 (padj < 0.05)",                      sum(both$sig_52),
+  "DEGs GSE119579 (padj < 0.05)",                      sum(both$sig_79),
+  "Shared DEGs, strict",                               sum(both$sig_52 & both$sig_79),
+  "Shared DEGs, exploratory (p < 0.05 in GSE119579)",  sum(both$sig_52 & both$sig_79_explor),
+  "  of which same direction",                         sum(shared_degs$direction == "same"),
+  "Fisher p, exploratory overlap",                     signif(ft_explor$p.value, 3),
+  "Spearman rho of DESeq2 stat (all genes)",           round(unname(spearman_genes$estimate), 3),
+  "Significant gene sets GSE158752",                   n_sig_52,
+  "Significant gene sets GSE119579",                   n_sig_79,
+  "Common gene sets",                                  n_shared_sets,
+  "  of which same direction",                         sum(common_pathways$direction == "same"),
+  "Spearman rho of NES",                               round(spearman_cor_sets, 3),
+  "Shared network nodes",                              length(shared_nodes),
+  "Shared network interactions",                       ecount(net_shared),
+  "Shared hubs (top 20 of both)",                      nrow(shared_hubs)
+)
+knitr::kable(summary_tab, caption = "Part 5: key numbers")
+write_csv(summary_tab, file.path(out_dir, "part5_summary.csv"))
+```
+
+Summary for multiomics:
+
+```{r}
+#| eval: !expr has_dexseq
+# Multiomics key numbers (only when the DEXSeq results exist)
+knitr::kable(four_comparisons, digits = 3, caption = "Multiomics: the four comparisons")
+knitr::kable(integration_genes, caption = "Multiomics: significant genes per layer and jointly")
+```
+
+## Notes
+
+-   UNEQUAL POWER
+
+    -   52 has 30 samples + 5302 DEGs
+
+    -   79 has 12 samples + 4 DEGs
+
+        -   Small overlap DOESNT = biology difference
+
+        -   Using spearman corr + fgsea + wilcoxon to compare instead
+
+-   DIFFERENT CELL TYPES!
+
+    -   52 = bronchial
+
+    -   79 = smooth muscle, airway
+
+-   MYBL1 GENE! CHECK
+
+-   Network: 79 loses the majority of significant seeds after FDR correction (we can call it "hubs candidates")
+
+-   Gene lvl DEXSeq p values
+
+-   PPI is gene lvl
+
+```{r}
+sessionInfo()
+```
