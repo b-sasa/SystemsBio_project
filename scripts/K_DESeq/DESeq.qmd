@@ -785,4 +785,20 @@ summary_table <- tibble(
 
 summary_table
 ```
+```{r}
+sig79 <- deseq_res79_tbl |>
+  dplyr::filter(!is.na(padj), padj < 0.05) |>
+  dplyr::select(EnsemblGeneID, log2FoldChange, padj)
+
+comparison <- sig79 |>
+  inner_join(
+    deseq_res52_batch_tbl |>
+      dplyr::select(EnsemblGeneID, log2FoldChange, padj),
+    by = "EnsemblGeneID",
+    suffix = c("_79", "_52"),
+    na_matches = "never"
+  )
+
+comparison
+```
 
