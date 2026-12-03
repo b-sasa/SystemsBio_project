@@ -587,11 +587,17 @@ c(
 ```
 
 ## Volacano plots
+```{r}
+gene_names <- isoInfo |>
+  dplyr::select(gene_id, gene_name) |>
+  distinct()
+```
+
 
 ### For the adjusted set ending in 52
 
 ```{r}
-res_df_52 <- as_tibble(res52_with_c, rownames = "gene") |>
+res_df_52 <- as_tibble(res52_with_c_and_b, rownames = "gene") |>
   drop_na(padj, log2FoldChange) |>
   mutate(
     group = case_when(
@@ -692,6 +698,32 @@ volcano_spec_79
 # Create seeds lists for 79
 
 ```{r}
+deseq_res52_tbl <- as.data.frame(res52_with_c) |>
+  tibble::rownames_to_column("EnsemblGeneID")
+
+deseq_res79_tbl <- as.data.frame(res79_with_c) |>
+  tibble::rownames_to_column("EnsemblGeneID")
+```
+
+```{r}
+deseq_res52_tbl |>
+  filter(!is.na(padj), padj < 0.05) |>
+  summarise(
+    significant = n(),
+    mapped = sum(!is.na(EnsemblGeneID))
+  )
+
+deseq_res79_tbl |>
+  filter(!is.na(padj), padj < 0.05) |>
+  summarise(
+    significant = n(),
+    mapped = sum(!is.na(EnsemblGeneID))
+  )
+```
+
+
+
+```{r}
 seeds79 <- deseq_res79_tbl |>
   filter(!is.na(padj), padj < 0.05) |>
   dplyr::select(EnsemblGeneID, log2FoldChange, padj)
@@ -702,10 +734,10 @@ seeds79 <- deseq_res79_tbl |>
 ## Save data for next analysis
 
 ```{r}
-readr::write_tsv(seeds52, "../../data/seeds_lists/GSE158752_seeds.tsv")
+
 readr::write_tsv(seeds79, "../../data/seeds_lists/GSE119579_seeds.tsv")
 
-readr::write_tsv(deseq_res52_tbl, "../../data/DESeq_res/GSE158752_DESeq2.tsv")
+
 readr::write_tsv(deseq_res79_tbl, "../../data/DESeq_res/GSE119579_DESeq2.tsv")
 ```
 
