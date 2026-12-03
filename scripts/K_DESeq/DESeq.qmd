@@ -238,6 +238,8 @@ However, batch information was unavailable for GSE119579. To maintain a consiste
 
 Therefore, potential residual batch effects in GSE158752 should be considered a limitation when interpreting the differential expression results.
 
+
+GSE158752 was analysed adjusting for age, sex and batch. GSE119579 was analysed adjusting for age and sex, as batch information was unavailable.
 ```{r}
 pca_age52 <- plotPCA(
   data_for_pca_with_c_52,
@@ -698,20 +700,14 @@ volcano_spec_79
 # Create seeds lists for 79
 
 ```{r}
-deseq_res52_tbl <- as.data.frame(res52_with_c) |>
-  tibble::rownames_to_column("EnsemblGeneID")
+
 
 deseq_res79_tbl <- as.data.frame(res79_with_c) |>
   tibble::rownames_to_column("EnsemblGeneID")
 ```
 
 ```{r}
-deseq_res52_tbl |>
-  filter(!is.na(padj), padj < 0.05) |>
-  summarise(
-    significant = n(),
-    mapped = sum(!is.na(EnsemblGeneID))
-  )
+
 
 deseq_res79_tbl |>
   filter(!is.na(padj), padj < 0.05) |>
@@ -747,6 +743,16 @@ deseq_res52_batch_tbl <- as.data.frame(res52_with_c_and_b) |>
 ```
 
 ```{r}
+deseq_res52_batch_tbl |>
+  filter(!is.na(padj), padj < 0.05) |>
+  summarise(
+    significant = n(),
+    mapped = sum(!is.na(EnsemblGeneID))
+  )
+```
+
+
+```{r}
 seeds52_batch <- deseq_res52_batch_tbl |>
   dplyr::filter(!is.na(padj), padj < 0.05) |>
   dplyr::select(EnsemblGeneID, log2FoldChange, padj)
@@ -763,3 +769,20 @@ readr::write_tsv(
   "../../data/seeds_lists/GSE158752_seeds_batch.tsv"
 )
 ```
+
+```{r}
+summary_table <- tibble(
+  Dataset = c("GSE158752", "GSE119579"),
+  Samples = c(30, 12),
+  Genes = c(nrow(res52_with_c_and_b),
+            nrow(res79_with_c)),
+  Significant_DEGs = c(
+    sum(res52_with_c_and_b$padj < 0.05, na.rm = TRUE),
+    sum(res79_with_c$padj < 0.05, na.rm = TRUE)
+  ),
+  Covariates = c("Age, sex, batch", "Age, sex")
+)
+
+summary_table
+```
+
