@@ -32,6 +32,8 @@ The `echo: false` option disables the printing of code (only output is displayed
 ```{r}
 library(msigdbr)
 library(fgsea)
+library(ggplot2)
+library(gridExtra)
 BP_df = msigdbr(species = "Homo sapiens", collection = "C5", subcollection =
 "GO:BP")
 # Convert the msigdbr table into the named list of gene sets required by fora()
@@ -59,6 +61,7 @@ res52_deseq <- res52_deseq |>
 
 #get the names of the genes
 all52_genes <- res52_deseq$EnsemblGeneID
+length(all52_genes)
 ```
 
 ### GSE119579
@@ -72,6 +75,7 @@ res79_deseq <- res79_deseq |>
 
 #get the names of the genes
 all79_genes <- res79_deseq$EnsemblGeneID
+
 ```
 
 ## Defining the target
@@ -83,6 +87,12 @@ anyNA(res52_deseq)
 sig52_deseq <- res52_deseq |>
                filter(padj < 0.05)
 sig52_genes <- sig52_deseq$EnsemblGeneID
+length(sig52_genes)
+```
+
+```{r}
+not_sig52 <- length(all52_genes)-length(sig52_genes)
+not_sig52
 ```
 
 ### GSE119579
@@ -130,8 +140,12 @@ BP_gsea52 <- compute_enrichment(BP_gsea52, length(sig52_genes) , length(all52_ge
 ##### Top 10 significantly enriched pathways
 
 ```{r}
-top10_bp <- head(BP_gsea52[order(BP_gsea52$padj, BP_gsea52$pval), ], 10)
-top10_bp
+top10_bp52 <- head(BP_gsea52[order(BP_gsea52$padj, BP_gsea52$pval), ], 10)
+top10_bp52
+top10_bp52 <- as.data.frame(top10_bp52)
+top10_bp52
+pathways_bp52 <-  as.data.frame(top10_bp52$pathway)
+pathways_bp52
 ```
 
 The over-representation analysis revealed significant enrichment of biological processes associated with protein localization, intracellular transport, protein modification and protein transport. These processes may be related to the molecular mechanisms underlying airway inflammation in asthma, particularly cytokine-mediated signaling.
@@ -151,8 +165,12 @@ MF_gsea52 <- compute_enrichment(MF_gsea52, length(sig52_genes), length(all52_gen
 ```
 
 ```{r}
-top10_mf <- head(MF_gsea52[order(MF_gsea52$padj, MF_gsea52$pval), ], 10)
-top10_mf
+top10_mf52 <- head(MF_gsea52[order(MF_gsea52$padj, MF_gsea52$pval), ], 10)
+top10_mf52
+top10_mf52 <- as.data.frame(top10_mf52)
+top10_mf52
+pathways_mf52 <-  as.data.frame(top10_mf52$pathway)
+pathways_mf52
 ```
 
 The Molecular Function enrichment analysis revealed an over-representation of functions associated with nucleotide binding, molecular adaptor activity, enzyme regulation, transcriptional regulation and the transfer of phosphorus-containing groups. These findings complement the Biological Process enrichment results, particularly those related to protein localization, intracellular transport and protein modification.
@@ -168,8 +186,12 @@ CC_gsea52 <- compute_enrichment(CC_gsea52, length(sig52_genes), length(all52_gen
 ```
 
 ```{r}
-top10_cc <- head(CC_gsea52[order(CC_gsea52$padj, CC_gsea52$pval), ], 10)
-top10_cc
+top10_cc52 <- head(CC_gsea52[order(CC_gsea52$padj, CC_gsea52$pval), ], 10)
+top10_cc52
+top10_cc52 <- as.data.frame(top10_cc52)
+top10_cc52
+pathways_cc52 <-  as.data.frame(top10_cc52$pathway)
+pathways_cc52
 ```
 
 ## GSE119579
@@ -192,8 +214,12 @@ BP_gsea79 <- compute_enrichment(BP_gsea79, length(sig79_genes) , length(all79_ge
 ##### Top 10 significantly enriched pathways
 
 ```{r}
-top10_bp <- head(BP_gsea79[order(BP_gsea79$padj, BP_gsea79$pval), ], 10) 
-top10_bp
+top10_bp79 <- head(BP_gsea79[order(BP_gsea79$padj, BP_gsea79$pval), ], 10) 
+top10_bp79
+top10_bp79 <- as.data.frame(top10_bp79)
+top10_bp79
+pathways_bp79 <-  as.data.frame(top10_bp79$pathway)
+pathways_bp79
 ```
 
 ### MF: Molecular Function
@@ -203,8 +229,12 @@ MF_gsea79 <- compute_enrichment(MF_gsea79, length(sig79_genes), length(all79_gen
 ```
 
 ```{r}
-top10_mf <- head(MF_gsea79[order(MF_gsea79$padj, MF_gsea79$pval), ], 10) 
-top10_mf
+top10_mf79 <- head(MF_gsea79[order(MF_gsea79$padj, MF_gsea79$pval), ], 10) 
+top10_mf79
+top10_mf79 <- as.data.frame(top10_mf79)
+top10_mf79
+pathways_mf79 <-  as.data.frame(top10_mf79$pathway)
+pathways_mf79
 ```
 
 ### CC: Cellular Component
@@ -214,6 +244,62 @@ CC_gsea79 <- compute_enrichment(CC_gsea79, length(sig79_genes), length(all79_gen
 ```
 
 ```{r}
-top10_cc <- head(CC_gsea79[order(CC_gsea79$padj, CC_gsea79$pval), ], 10) 
-top10_cc
+top10_cc79 <- head(CC_gsea79[order(CC_gsea79$padj, CC_gsea79$pval), ], 10) 
+top10_cc79
+top10_cc79 <- as.data.frame(top10_cc79)
+top10_cc79
+pathways_cc79 <-  as.data.frame(top10_cc79$pathway)
+pathways_cc79
+```
+
+# Save results
+
+```{r}
+ggsave(
+  filename = "results/ORA/pathways_bp52.png",
+  plot = tableGrob(pathways_bp52, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
+
+ggsave(
+  filename = "results/ORA/pathways_mf52.png",
+  plot = tableGrob(pathways_mf52, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
+
+ggsave(
+  filename = "results/ORA/pathways_cc52.png",
+  plot = tableGrob(pathways_cc52, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
+
+ggsave(
+  filename = "results/ORA/pathways_bp79.png",
+  plot = tableGrob(pathways_bp79, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
+
+ggsave(
+  filename = "results/ORA/pathways_mf79.png",
+  plot = tableGrob(pathways_mf79, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
+
+ggsave(
+  filename = "results/ORA/pathways_cc79.png",
+  plot = tableGrob(pathways_cc79, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
 ```
