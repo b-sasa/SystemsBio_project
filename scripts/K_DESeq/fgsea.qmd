@@ -1,6 +1,8 @@
 ---
 title: "fgsea"
 format: html
+editor_options: 
+  chunk_output_type: inline
 ---
 ### Load packages
 ```{r}
@@ -100,5 +102,43 @@ readr::write_tsv(
   fg79_sig,
   "../../data/fgsea_res/fgsea79_sig.tsv"
 )
+```
+
+
+## GSEA tables
+
+```{r}
+number_of_top_pathways_up <- 10
+number_of_top_pathways_down <- 10
+```
+
+```{r}
+topPathwaysUp52 <- fg52[ES > 0][head(order(pval), n = number_of_top_pathways_up), pathway]
+topPathwaysDown52 <- fg52[ES < 0][head(order(pval), n = number_of_top_pathways_down), pathway]
+topPathways52_table <- c(topPathwaysUp52, rev(topPathwaysDown52))
+
+gsea52_table <- plotGseaTable(
+  BP_list[topPathways52_table],
+  stats = myStats52,
+  fgseaRes = fg52,
+  gseaParam = 0.5,
+  colwidths = c(10, 4, 1, 1.2, 1.2)
+)
+gsea52_table
+```
+
+```{r}
+topPathwaysUp79 <- fg79[ES > 0][head(order(pval), n = number_of_top_pathways_up), pathway]
+topPathwaysDown79 <- fg79[ES < 0][head(order(pval), n = number_of_top_pathways_down), pathway]
+topPathways79_table <- c(topPathwaysUp79, rev(topPathwaysDown79))
+
+gsea79_table <- plotGseaTable(
+  BP_list[topPathways79_table],
+  stats = myStats79,
+  fgseaRes = fg79,
+  gseaParam = 0.5,
+  colwidths = c(10, 4, 1, 1.2, 1.2)
+)
+gsea79_table
 ```
 
