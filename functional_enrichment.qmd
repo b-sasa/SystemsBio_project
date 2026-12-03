@@ -45,29 +45,72 @@ CC_list = split(x = CC_df$ensembl_gene, f = CC_df$gs_name)
 head(BP_list[[1]])
 ```
 
+## Defining the background
+
+### GSE158752
+
 ```{r}
-target_52 <- sig52_only
-length(target_52)
-background_52 <- rownames(gene_52)
-length(background_52)
-all(target_52 %in% background_52)
+#results from GSE158752 accounting for batch effects
+res52_deseq <- read.delim("data/DESeq_res/GSE158752_DESeq2_batch.tsv", header = TRUE)
+
+#filter for missing values in the padj column
+res52_deseq <- res52_deseq |>
+  filter(!is.na(padj))
+
+#get the names of the genes
+all52_genes <- res52_deseq$EnsemblGeneID
 ```
+
+### GSE119579
+
+```{r}
+res79_deseq <- read.delim("data/DESeq_res/GSE119579_DESeq2.tsv", header = TRUE)
+
+#filter for missing values in the padj column
+res79_deseq <- res79_deseq |>
+  filter(!is.na(padj))
+
+#get the names of the genes
+all79_genes <- res79_deseq$EnsemblGeneID
+```
+
+## Defining the target
+
+### GSE158752
+
+```{r}
+anyNA(res52_deseq)
+sig52_deseq <- res52_deseq |>
+               filter(padj < 0.05)
+sig52_genes <- sig52_deseq$EnsemblGeneID
+```
+
+### GSE119579
+
+```{r}
+anyNA(res79_deseq)
+sig79_deseq <- res79_deseq |>
+               filter(padj < 0.05)
+sig79_genes <- sig79_deseq$EnsemblGeneID
+```
+
+# Overrepresentation Analysis
+
+## GSE158752
 
 Running the fora() function
 
 ```{r}
-BP_gsea <- fora(BP_list, target_52, background_52)
-MF_gsea <- fora(MF_list, target_52, background_52)
-CC_gsea <- fora(CC_list, target_52, background_52)
+BP_gsea52 <- fora(BP_list, sig52_genes, all52_genes)
+MF_gsea52 <- fora(MF_list, sig52_genes, all52_genes)
+CC_gsea52 <- fora(CC_list, sig52_genes, all52_genes)
 ```
 
 target: name of the differentialy expressed genes
 
 background: all genes from our cleaned dataset
 
-## Calculate the enrichment for gene set 52
-
-### BP: Biological process552
+### BP: Biological process 
 
 ```{r}
 compute_enrichment <- function(ora, n_genes, n_universe) {
@@ -81,13 +124,13 @@ return(ora)
 ##### Function for calculating the enrichment
 
 ```{r}
-BP_gsea <- compute_enrichment(BP_gsea, length(target_52) , length(background_52))
+BP_gsea52 <- compute_enrichment(BP_gsea52, length(sig52_genes) , length(all52_genes))
 ```
 
 ##### Top 10 significantly enriched pathways
 
 ```{r}
-top10_bp <- head(BP_gsea[order(BP_gsea$padj, BP_gsea$pval), ], 10)
+top10_bp <- head(BP_gsea52[order(BP_gsea52$padj, BP_gsea52$pval), ], 10)
 top10_bp
 ```
 
@@ -104,11 +147,11 @@ Overall, the enrichment of these biological processes may reflect alterations in
 ### MF: Molecular Function
 
 ```{r}
-MF_gsea <- compute_enrichment(MF_gsea, length(target_52), length(background_52))
+MF_gsea52 <- compute_enrichment(MF_gsea52, length(sig52_genes), length(all52_genes))
 ```
 
 ```{r}
-top10_mf <- head(MF_gsea[order(MF_gsea$padj, MF_gsea$pval), ], 10)
+top10_mf <- head(MF_gsea52[order(MF_gsea52$padj, MF_gsea52$pval), ], 10)
 top10_mf
 ```
 
@@ -121,68 +164,56 @@ Together, the Biological Process and Molecular Function enrichment results sugge
 ### CC: Cellular Component
 
 ```{r}
-CC_gsea <- compute_enrichment(CC_gsea, length(target_52), length(background_52))
+CC_gsea52 <- compute_enrichment(CC_gsea52, length(sig52_genes), length(all52_genes))
 ```
 
 ```{r}
-top10_cc <- head(CC_gsea[order(CC_gsea$padj, CC_gsea$pval), ], 10)
+top10_cc <- head(CC_gsea52[order(CC_gsea52$padj, CC_gsea52$pval), ], 10)
 top10_cc
 ```
 
-## Calculate the enrichment for gene set 79
+## GSE119579
+
+Running the fora() function
 
 ```{r}
-target_79 <- sig79_only
-background_79 <- gene_79
+BP_gsea79 <- fora(BP_list, sig79_genes, all79_genes)
+MF_gsea79 <- fora(MF_list, sig79_genes, all79_genes)
+CC_gsea79 <- fora(CC_list, sig79_genes, all79_genes)
+
 ```
 
 ### BP: Biological process
 
 ```{r}
-BP_gsea <- compute_enrichment(BP_gsea, length(target_79) , length(background_79))
+BP_gsea79 <- compute_enrichment(BP_gsea79, length(sig79_genes) , length(all79_genes))
 ```
 
 ##### Top 10 significantly enriched pathways
 
 ```{r}
-top10_bp <- head(BP_gsea[order(BP_gsea$padj, BP_gsea$pval), ], 10) 
+top10_bp <- head(BP_gsea79[order(BP_gsea79$padj, BP_gsea79$pval), ], 10) 
 top10_bp
-```
-
-```{r}
-topPathways <- BP_gsea  |>
-  dplyr::arrange(padj) |>
-  dplyr::slice(1:5)
-
-ggplot(topPathways,
-       mapping = aes(x = reorder(pathway, NES),
-                     y = NES)) +
-  geom_col() +
-  coord_flip() +
-  labs(x = "Pathway",
-       y = "Normalized Enrichment Score (NES)",
-       title = "Top 5 Enriched Pathways") +
-  theme_minimal()
 ```
 
 ### MF: Molecular Function
 
 ```{r}
-MF_gsea <- compute_enrichment(MF_gsea, length(target_79), length(background_79))
+MF_gsea79 <- compute_enrichment(MF_gsea79, length(sig79_genes), length(all79_genes))
 ```
 
 ```{r}
-top10_mf <- head(MF_gsea[order(MF_gsea$padj, MF_gsea$pval), ], 10) 
+top10_mf <- head(MF_gsea79[order(MF_gsea79$padj, MF_gsea79$pval), ], 10) 
 top10_mf
 ```
 
 ### CC: Cellular Component
 
 ```{r}
-CC_gsea <- compute_enrichment(CC_gsea, length(target_79), length(background_79))
+CC_gsea79 <- compute_enrichment(CC_gsea79, length(sig79_genes), length(all79_genes))
 ```
 
 ```{r}
-top10_cc <- head(CC_gsea[order(CC_gsea$padj, CC_gsea$pval), ], 10) 
+top10_cc <- head(CC_gsea79[order(CC_gsea79$padj, CC_gsea79$pval), ], 10) 
 top10_cc
 ```
