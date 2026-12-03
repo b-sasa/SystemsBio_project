@@ -313,11 +313,6 @@ summary(meta_df79$age[meta_df79$group == "control"])
 summary(meta_df79$age[meta_df79$group == "asthma"])
 ```
 
-```{r}
-counts_mat79 <- counts_df79 |>
-  column_to_rownames("gene_id") |>
-  as.matrix()
-```
 
 ### DESeq only for condition
 
@@ -692,90 +687,9 @@ volcano_spec_79<-ggplot(res_df_79, aes(x = log2FoldChange, y = -log10(padj))) +
 volcano_spec_79
 ```
 
-```{r}
-deseq_res52_tbl <- as_tibble(
-  res52_with_c,
-  rownames = "EnsemblGeneID"
-)
-```
 
-### Check for duplicates
 
-```{r}
-gene_mapping |>
-  dplyr::count(GeneID) |>
-  dplyr::filter(n > 1)
-```
-
-### Map geneset ending in 79
-
-#### Check mapping
-
-```{r}
-gene_mapping |>
-  filter(GeneID %in% sig79_with)
-```
-
-#### Add ensemble id
-
-```{r}
-deseq_res79_tbl <- as_tibble(res79_with_c, rownames = "GeneID") |>
-  left_join(gene_mapping, by = "GeneID")
-```
-
-#### Checks
-
-```{r}
-nrow(deseq_res79_tbl) == nrow(res79_with_c)
-#how many genes got and ensemble id
-sum(!is.na(deseq_res79_tbl$EnsemblGeneID)) 
-```
-
-### Map geneset ending in 52
-
-#### Check mapping
-
-```{r}
-gene_mapping |>
-  filter(GeneID %in% sig52_with)
-```
-
-#### Add ensemble id
-
-```{r}
-deseq_res52_tbl <- as_tibble(res52_with_c, rownames = "GeneID") |>
-  left_join(gene_mapping, by = "GeneID")
-```
-
-#### Checks
-
-```{r}
-nrow(deseq_res52_tbl) == nrow(res52_with_c)
-#how many genes got and ensemble id
-sum(!is.na(deseq_res52_tbl$EnsemblGeneID)) 
-```
-
-### Check how many genes from the significant ones got an ensemble id
-
-```{r}
-deseq_res79_tbl |>
-  filter(!is.na(padj), padj < 0.05) |>
-  summarise(
-    significant = n(),
-    mapped = sum(!is.na(EnsemblGeneID))
-  )
-```
-
-```{r}
-deseq_res52_tbl |>
-  filter(!is.na(padj), padj < 0.05) |>
-  summarise(
-    significant = n(),
-    mapped = sum(!is.na(EnsemblGeneID))
-  )
-```
-
-# Create seeds lists
+# Create seeds lists for 79
 
 ```{r}
 seeds79 <- deseq_res79_tbl |>
@@ -783,11 +697,7 @@ seeds79 <- deseq_res79_tbl |>
   dplyr::select(EnsemblGeneID, log2FoldChange, padj)
 ```
 
-```{r}
-seeds52 <- deseq_res52_tbl |>
-  filter(!is.na(padj), padj < 0.05) |>
-  dplyr::select(EnsemblGeneID, log2FoldChange, padj)
-```
+
 
 ## Save data for next analysis
 
