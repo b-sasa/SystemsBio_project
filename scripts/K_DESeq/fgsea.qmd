@@ -10,6 +10,8 @@ library(tidyverse)
 library(DESeq2)
 library(fgsea)
 library(msigdbr)
+library(gridExtra)
+library(grid)
 ```
 
 ### Import of deseq results
@@ -117,28 +119,56 @@ topPathwaysUp52 <- fg52[ES > 0][head(order(pval), n = number_of_top_pathways_up)
 topPathwaysDown52 <- fg52[ES < 0][head(order(pval), n = number_of_top_pathways_down), pathway]
 topPathways52_table <- c(topPathwaysUp52, rev(topPathwaysDown52))
 
-gsea52_table <- plotGseaTable(
+png("~/SystemsBio_project/results/fgsea/gsea52_table.png",
+    width = 3500, height = 2200, res = 250, type = "cairo")
+plotGseaTable(
   BP_list[topPathways52_table],
   stats = myStats52,
   fgseaRes = fg52,
   gseaParam = 0.5,
-  colwidths = c(10, 4, 1, 1.2, 1.2)
+  colwidths = c(16, 4, 1, 1.2, 1.2)
 )
-gsea52_table
+dev.off()
 ```
+
+
 
 ```{r}
 topPathwaysUp79 <- fg79[ES > 0][head(order(pval), n = number_of_top_pathways_up), pathway]
 topPathwaysDown79 <- fg79[ES < 0][head(order(pval), n = number_of_top_pathways_down), pathway]
 topPathways79_table <- c(topPathwaysUp79, rev(topPathwaysDown79))
 
-gsea79_table <- plotGseaTable(
+png("~/SystemsBio_project/results/fgsea/gsea79_table.png",
+    width = 3500, height = 2200, res = 250, type = "cairo")
+plotGseaTable(
   BP_list[topPathways79_table],
   stats = myStats79,
   fgseaRes = fg79,
   gseaParam = 0.5,
   colwidths = c(10, 4, 1, 1.2, 1.2)
 )
-gsea79_table
+dev.off()
 ```
+
+### Simple tables
+```{r}
+table52 <- data.frame(Process = fg52_sig$pathway[order(fg52_sig$padj)][1:15])
+
+png("~/SystemsBio_project/results/fgsea/fgsea_top10_52.png",
+    width = 2200, height = 1000, res = 250, type = "cairo")
+grid.newpage()
+grid.draw(tableGrob(table52, rows = NULL))
+dev.off()
+```
+
+```{r}
+table79 <- data.frame(Process = fg79_sig$pathway[order(fg79_sig$padj)][1:15])
+
+png("~/SystemsBio_project/results/fgsea/fgsea_top10_79.png",
+    width = 2200, height = 1000, res = 250, type = "cairo")
+grid.newpage()
+grid.draw(tableGrob(table79, rows = NULL))
+dev.off()
+```
+
 
