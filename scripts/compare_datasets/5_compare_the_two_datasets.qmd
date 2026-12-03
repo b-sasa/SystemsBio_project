@@ -9,15 +9,44 @@ format: html
 
 Notes to self:
 
--   Use w4 ex + w8? (multiomics)
+-   w4 ex for DEXSeq comparison
+
+    -   DEXSeqDataSet()
+
+    -   size factors
+
+    -   dispersions
+
+    -   testForDEU()
+
+    -   fold changes
+
+    -   (using gender + age instead of just gender)
+
+    -   Difference from ex: remove low expr isoforms + genes with just 1 isoform (because we have mroe data)
 
 -   PPI database used = InWeb
+
+-   4 comparisons:
+
+    -   DESeq2 vs DEXSeq (within each dataset)
+
+    -   DESeq2 79 vs 52
+
+    -   DEXSeq 79 vs 52
+
+    -   Pairs tested using Fishers test (like ex) + spearman correlation + wilcoxon test
+
+-   Multiomics:
+
+    -   Isoforms used
 
 ### Topics: Shared DEGs · common pathways · network hubs
 
 1.  Use the significant DEGs from each dataset as seed genes. - wait for Kostas
 2.  Extract interactions involving those genes from the PPI database.
-3.  Apply a confidence-score threshold (Week 4 used ≥ 0.2).
+3.  Apply a confidence-score threshold (Week 4 used ≥ 0.2 CORRECTION THIS IS THE CUTOFF!)
+    1.  filter_virtual_pulldown() cutoff (a node is kept if at least 20% of its connections lie inside the subnetwork)
 4.  Construct the network with igraph.
 5.  Visualize it using ggraph.
 6.  Multiomics (w8)
@@ -54,7 +83,7 @@ Study 2: **GSE158752**
 
 Use ALL from both studies
 
-## Load data
+## Load data - Use Martas script!
 
 ```{r}
 # Load the RDS file
@@ -72,13 +101,13 @@ head(study1$meta)
 head(study1$counts)
 ```
 
-### 1. Use the significant DEGs from each dataset as seed genes.
+### 1. Use the significant DEGs from each dataset as seed genes. (Kostas)
 
 ```{r}
 
 ```
 
-### 2. Extract interactions involving those genes from the PPI database.
+### 2. Extract interactions involving those genes from the PPI database. (Dani)
 
 ```{r}
 library("igraph")
