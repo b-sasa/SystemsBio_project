@@ -13,7 +13,7 @@ library(fgsea)
 
 load(file = '/home/projects/22140/exercise7_ppi.Rdata')
 
-deseq_results <- read.delim("../../data/seeds_lists/GSE158752_DEXSeq_seeds.tsv", header = TRUE)
+deseq_results <- read.delim("../../data/seeds_lists/GSE158752_DEXSeq_seeds_batch.tsv", header = TRUE)
 
 seeds <- deseq_results[[1]]
 seeds <- seeds[!is.na(seeds)]
