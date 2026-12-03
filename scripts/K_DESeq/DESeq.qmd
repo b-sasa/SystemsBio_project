@@ -13,7 +13,9 @@ library(tidyverse)
 library(gridExtra)
 ```
 
-## 
+```{r}
+load("../prepared_data.RData")
+```
 
 ```{r}
 counts_df79<-gene_79
@@ -265,6 +267,29 @@ pca_52_age
 dds52_deseq_with_c<-DESeq(dds52_deseq_r_with_c)
 ```
 
+### DESeq with confounders + batch
+
+```{r}
+dds52_with_c_and_b<-DESeqDataSetFromMatrix(
+  countData = counts_mat52,
+  colData = meta_df52,
+  design = ~age+sex+group+batch
+)
+```
+
+#### Filtering
+
+```{r}
+keep_dds52_with_c_and_b<-rowSums(counts(dds52_with_c_and_b))>=10
+dds52_deseq_r_with_c_and_b<-dds52_with_c_and_b[keep_dds52_with_c_and_b,]
+```
+
+#### Run DESeq with confounders + batch
+
+```{r}
+dds52_deseq_with_c_and_b<-DESeq(dds52_deseq_r_with_c_and_b)
+```
+
 ## Prepare for Deseq for geneset 79
 
 ```{r}
@@ -445,6 +470,18 @@ n_sig79_only <- sum(res79_only_c$padj < 0.05, na.rm = TRUE)
 n_sig79_with <- sum(res79_with_c$padj < 0.05, na.rm = TRUE)
 ```
 
+for with batch
+
+```{r}
+res52_with_c_and_b <- results(
+  dds52_deseq_with_c_and_b,
+  contrast = c("group", "asthma", "control"),
+  alpha = 0.05
+)
+n_sig52_with_c_and_b <- sum(res52_with_c_and_b$padj < 0.05, na.rm = TRUE)
+n_sig52_with_c_and_b
+```
+
 #### Number of significant differentially expressed genes in each test
 
 ```{r}
@@ -498,6 +535,48 @@ c(
   pvalue_below_005 = sum(res52_with_c$pvalue < 0.05, na.rm = TRUE),
   padj_below_005 = sum(res52_with_c$padj < 0.05, na.rm = TRUE)
 )
+```
+
+#### Test how many samples and genes were tested and how many had pval,padk \<0.05 in dataset ending in 52 for batch
+
+```{r}
+c(
+  samples = ncol(dds52_deseq_with_c_and_b),
+  genes_tested = sum(!is.na(res52_with_c_and_b$pvalue)),
+  genes_with_padj = sum(!is.na(res52_with_c_and_b$padj)),
+  pvalue_below_005 = sum(res52_with_c_and_b$pvalue < 0.05, na.rm = TRUE),
+  padj_below_005 = sum(res52_with_c_and_b$padj < 0.05, na.rm = TRUE)
+)
+```
+
+#### Number of common genes between the  tests for the dataset ending in 52 with con and with con and batch
+
+```{r}
+sig52_with_c_and_b <- rownames(res52_with_c_and_b)[
+  !is.na(res52_with_c_and_b$padj) & res52_with_c_and_b$padj < 0.05
+]
+
+sig52_with <- rownames(res52_with_c)[
+  !is.na(res52_with_c$padj) & res52_with_c$padj < 0.05
+]
+
+n_common52_between_with_c <- length(intersect(sig52_with_c_and_b, sig52_with))
+n_common52_between_with_c
+```
+
+#### Number of common genes between the  tests for the dataset ending in 52 only group and with con and batch
+
+```{r}
+sig52_only <- rownames(res52_only_c)[
+  !is.na(res52_only_c$padj) & res52_only_c$padj < 0.05
+]
+
+sig52_with_c_and_b <- rownames(res52_with_c_and_b)[
+  !is.na(res52_with_c_and_b$padj) & res52_with_c_and_b$padj < 0.05
+]
+
+n_common52_only_and_b <- length(intersect(sig52_only, sig52_with_c_and_b))
+n_common52_only_and_b
 ```
 
 #### Test how many samples and genes were tested and how many had pval,padk \<0.05 in dataset ending in 79
@@ -564,7 +643,7 @@ volcano_spec_52<-ggplot(res_df_52, aes(x = log2FoldChange, y = -log10(padj))) +
 volcano_spec_52
 ```
 
-### For the adjusted set ending in 52
+### For the adjusted set ending in 79
 
 ```{r}
 res_df_79 <- as_tibble(res79_with_c, rownames = "gene") |>
