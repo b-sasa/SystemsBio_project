@@ -1,0 +1,219 @@
+---
+title: "virtual_pulldown"
+format: html
+---
+
+Load libraries, ppi network, and seeds
+
+```{r}
+library(igraph)
+library(ggraph)
+library(msigdbr)
+library(fgsea)
+
+load(file = '/home/projects/22140/exercise7_ppi.Rdata')
+
+deseq_results <- read.delim("../../data/seeds_lists/GSE119579_seeds.tsv", header = TRUE)
+
+seeds <- deseq_results[["EnsemblGeneID"]]
+seeds <- seeds[!is.na(seeds)]
+```
+
+Create a network with the seeds and their neighbors
+
+```{r}
+# Create an igraph object with the ppi network
+graph <- graph_from_data_frame(ppi, directed = FALSE)
+
+# Get the seeds that are in the ppi network
+seeds_in_graph <- intersect(as.character(seeds), V(graph)$name)
+
+# Extract the neighbors of the seeds and save them in a vector
+neighbors_list <- ego(graph, order = 1, nodes = seeds_in_graph, mode = "all")
+neighbors_vector <- unique(unlist(neighbors_list))
+
+# Create a subgraph with the seeds and their neighbors
+sub_graph <- induced_subgraph(graph, vids = neighbors_vector)
+
+```
+
+Virtual pulldown function
+
+```{r}
+filter_virtual_pulldown <- function(subGraph, parentGraph, cutoff) {
+  # require vertex attribute "names" in both graphs
+  if (is.null(V(subGraph)$name) || is.null(V(parentGraph)$name))
+    stop("Both graphs must have vertex 'name' attributes.")
+  
+  mode <- "all"
+  
+  vn <- V(subGraph)$name
+  
+  deg_full     <- degree(parentGraph, v = vn, mode = mode)
+  deg_internal <- degree(subGraph,            mode = mode)
+  
+  res <- data.frame(
+    node          = vn,
+    deg_internal  = deg_internal,
+    deg_full      = deg_full,
+    frac_internal = ifelse(deg_full > 0, deg_internal / deg_full, NA_real_),
+    stringsAsFactors = FALSE
+  )
+  
+  nodes_to_keep <- res$node[!is.na(res$frac_internal) & res$frac_internal >= cutoff]
+  
+  filteredSubGraph <- induced_subgraph(subGraph, vids = V(subGraph)[name %in% nodes_to_keep])
+  
+  V(filteredSubGraph)$frac_internal <- res$frac_internal[match(V(filteredSubGraph)$name, res$node)]
+  
+  filteredSubGraph
+}
+```
+
+Run the virtual pulldown function
+
+```{r}
+# Cut-off = 0.2
+g_02  <- filter_virtual_pulldown(sub_graph, graph, 0.2)
+
+g_02_dataframe <- as_data_frame(g_02, what = "edges")
+g_02_dataframe <- g_02_dataframe[, c("from", "to")]
+
+write.table(
+  g_02_dataframe,
+  "../../data/interaction_networks/deseq_GSE119579_02.tsv",
+  sep = "\t",
+  row.names = FALSE,
+  quote = FALSE
+)
+
+# Cut-off = 0.8
+g_08  <- filter_virtual_pulldown(sub_graph, graph, 0.8)
+```
+
+Make a graph with the desired cut-off
+
+```{r}
+# Cut-off = 0.2
+V(g_02)$type <- ifelse(V(g_02)$name %in% seeds, "Seed", "Neighbour")
+
+ggraph(g_02, layout = "kk") +
+  geom_edge_link(linewidth = 0.1, color = "gray") +
+  geom_node_point(aes(color = type), size = 5) +
+  geom_node_text(aes(label = name), size = 3) +
+  theme_void()
+```
+
+Find clusters within the network
+
+```{r}
+cl <- cluster_louvain(g_02, weights = NULL, resolution = 1)
+V(g_02)$cluster <- factor(membership(cl))
+
+ggraph(g_02, layout = "kk") +
+  geom_edge_link(linewidth = 0.1, color = "gray") +
+  geom_node_point(aes(color = cluster), size = 5) +
+  geom_node_text(aes(label = name), size = 3) +
+  theme_void()
+```
+
+Do enrichment analysis for each cluster
+
+```{r}
+# Find out how many nodes belong to each cluster
+n_clusters <- sort(table(V(g_02)$cluster), decreasing = TRUE)
+n_clusters
+```
+
+```{r}
+# Load the GO terms for each category
+BP_df = msigdbr(species = "human", category = "C5", subcategory = "BP")
+BP_list = split(x = BP_df$gene_symbol, f = BP_df$gs_name)
+
+MF_df = msigdbr(species = "human", category = "C5", subcategory = "MF")
+MF_list = split(x = MF_df$gene_symbol, f = MF_df$gs_name)
+
+CC_df = msigdbr(species = "human", category = "C5", subcategory = "CC")
+CC_list = split(x = CC_df$gene_symbol, f = CC_df$gs_name)
+
+# Define the targets (clusters) for the fora() function
+target1 <- V(g_02)$name[V(g_02)$cluster == "1"]
+target2 <- V(g_02)$name[V(g_02)$cluster == "2"]
+target3 <- V(g_02)$name[V(g_02)$cluster == "3"]
+
+# Define the background for the fora() function
+background <- V(g_02)$name
+```
+
+```{r}
+# Run the fora() fucntion for cluster 1 for the BP category
+BP_gsea1 <- fora(BP_list, target1, background)
+top10_bp1 <- head(BP_gsea1[order(BP_gsea1$padj, BP_gsea1$pval), ], 10)
+top10_bp1
+```
+
+```{r}
+# Run the fora() fucntion for cluster 2 for the BP category
+BP_gsea2 <- fora(BP_list, target2, background)
+top10_bp2 <- head(BP_gsea2[order(BP_gsea2$padj, BP_gsea2$pval), ], 10)
+top10_bp2
+```
+
+```{r}
+# Run the fora() fucntion for cluster 3 for the BP category
+BP_gsea3 <- fora(BP_list, target3, background)
+top10_bp3 <- head(BP_gsea3[order(BP_gsea3$padj, BP_gsea3$pval), ], 10)
+top10_bp3
+```
+
+```{r}
+# Run the fora() fucntion for cluster 1 for the MF category
+MF_gsea1 <- fora(MF_list, target1, background)
+top10_mf1 <- head(MF_gsea1[order(MF_gsea1$padj, MF_gsea1$pval), ], 10)
+top10_mf1
+```
+
+```{r}
+# Run the fora() fucntion for cluster 2 for the MF category
+MF_gsea2 <- fora(MF_list, target2, background)
+top10_mf2 <- head(MF_gsea2[order(MF_gsea2$padj, MF_gsea2$pval), ], 10)
+top10_mf2
+```
+
+```{r}
+# Run the fora() fucntion for cluster 3 for the MF category
+MF_gsea3 <- fora(MF_list, target3, background)
+top10_mf3 <- head(MF_gsea3[order(MF_gsea3$padj, MF_gsea3$pval), ], 10)
+top10_mf3
+```
+
+```{r}
+# Run the fora() fucntion for cluster 1 for the CC category
+CC_gsea1 <- fora(CC_list, target1, background)
+top10_cc1 <- head(CC_gsea1[order(CC_gsea1$padj, CC_gsea1$pval), ], 10)
+top10_cc1
+```
+
+```{r}
+# Run the fora() fucntion for cluster 1 for the CC category
+CC_gsea2 <- fora(CC_list, target2, background)
+top10_cc2 <- head(CC_gsea2[order(CC_gsea2$padj, CC_gsea2$pval), ], 10)
+top10_cc2
+```
+
+```{r}
+# Run the fora() fucntion for cluster 1 for the CC category
+CC_gsea3 <- fora(CC_list, target3, background)
+top10_cc3 <- head(CC_gsea3[order(CC_gsea3$padj, CC_gsea3$pval), ], 10)
+top10_cc3
+```
+
+Find the most central gene for the biggest cluster
+
+```{r}
+sub_g_02 <- induced_subgraph(g_02, vids = V(g_02)[cluster == 2])
+bw <- betweenness(sub_g_02, directed = FALSE, normalized = TRUE)
+bw_max <- max(bw, na.rm = TRUE)
+top_gene <- names(bw)[bw == bw_max]
+top_gene
+```

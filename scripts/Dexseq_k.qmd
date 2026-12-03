@@ -1,5 +1,7 @@
 ```{r}
 load("prepared_data.RData")
+dxdResult52<- readRDS("../data/dexseq/dxd52_results.rds")
+
 ```
 
 ```{r}
@@ -11,6 +13,8 @@ library(tidyverse)
 
 bp <- MulticoreParam(workers = 4)
 ```
+
+# GSE158752
 
 ```{r}
 idx_52 <- match(
@@ -101,3 +105,156 @@ n_sig_isoform_52
 n_sig_genes52 <- length(unique(sig_iso52$groupID))
 n_sig_genes52
 ```
+
+# GSE119579
+
+```{r}
+idx_79 <- match(
+  rownames(iso_79),
+  isoInfo$transcript_id
+)
+
+
+isoInfo_79 <- isoInfo[idx_79, ]
+
+# Minimum transcript expression
+keep_counts79 <- rowSums(iso_79 >= 10) >= 6
+
+# Total gene counts per sample
+gene_totals79 <- rowsum(
+  as.matrix(iso_79),
+  group = isoInfo_79$gene_id
+)
+
+# Transcript proportions
+prop79 <- iso_79 / 
+  gene_totals79[isoInfo_79$gene_id, ]
+
+keep_prop79 <- rowSums(
+  prop79 >= 0.10, na.rm = TRUE
+) >= 6
+
+# Combine filters
+keep79 <- keep_counts79 & keep_prop79
+
+# Keep genes with at least two retained transcripts
+gene_freq79 <- table(isoInfo_79$gene_id[keep79])
+
+keep79 <- keep79 & isoInfo_79$gene_id %in%
+  names(gene_freq79[gene_freq79 >= 2])
+
+sum(keep79)
+sum(!keep79)
+
+
+dxdSubset_GSE119579_K <- DEXSeqDataSet(
+countData = iso_79[keep79,],
+sampleData = meta_79,
+design= ~ sample + exon + condition:exon + sex:exon + age:exon,
+featureID = isoInfo_79$transcript_id[keep79],
+groupID = isoInfo_79$gene_id[keep79]
+)
+
+nrow(dxdSubset_GSE119579_K) 
+
+
+
+dxdSubset_GSE119579_K <- estimateSizeFactors(
+  dxdSubset_GSE119579_K
+)
+
+dxdSubset_GSE119579_K <- estimateDispersions(
+  dxdSubset_GSE119579_K,
+   BPPARAM = bp
+)
+```
+
+```{r}
+dxdSubset_GSE119579_K <- testForDEU(
+  dxdSubset_GSE119579_K,
+  fullModel = ~ sample + exon + condition:exon + sex:exon + age:exon,
+  reducedModel = ~ sample + exon + sex:exon + age:exon,
+  BPPARAM = bp
+)
+
+dxdSubset_GSE119579_K <- estimateExonFoldChanges(
+  dxdSubset_GSE119579_K,
+  fitExpToVar = "condition",
+  BPPARAM = bp
+)
+
+dxdResult79 <- DEXSeqResults(dxdSubset_GSE119579_K)
+
+alpha <- 0.05
+
+sig_iso79 <- dxdResult79[
+  !is.na(dxdResult79$padj) &
+  dxdResult79$padj < alpha, 
+]
+
+n_sig_isoform_79<-nrow(sig_iso79)
+n_sig_isoform_79
+n_sig_genes79 <- length(unique(sig_iso79$groupID))
+n_sig_genes79
+```
+
+# Saving data
+
+```{r}
+# Extract unique gene IDs from significant isoforms
+seeds_GSE158752 <- unique(sig_iso52$groupID)
+seeds_GSE119579 <- unique(sig_iso79$groupID)
+
+write.table(
+  seeds_GSE158752,
+  file = "../data/seeds_lists/GSE158752_DEXSeq_seeds.tsv",
+  sep = "\t",
+  quote = FALSE,
+  row.names = FALSE,
+  col.names = FALSE
+)
+
+write.table(
+  seeds_GSE119579,
+  file = "../data/seeds_lists/GSE119579_DEXSeq_seeds.tsv",
+  sep = "\t",
+  quote = FALSE,
+  row.names = FALSE,
+  col.names = FALSE
+)
+
+# GSE158752
+DEXSeq_res52 <- as.data.frame(dxdResult52) |>
+  dplyr::select(
+    EnsemblGeneID = groupID,
+    EnsemblTranscriptID = featureID,
+    stat,
+    starts_with("log2fold"),
+    pvalue,
+    padj
+  )
+
+# GSE119579
+DEXSeq_res79 <- as.data.frame(dxdResult79) |>
+  dplyr::select(
+    EnsemblGeneID = groupID,
+    EnsemblTranscriptID = featureID,
+    stat,
+    starts_with("log2fold"),
+    pvalue,
+    padj
+  )
+
+write_tsv(DEXSeq_res52, "../data/dexseq/GSE158752_DEXSeq.tsv")
+write_tsv(DEXSeq_res79, "../data/dexseq/GSE119579_DEXSeq.tsv")
+```
+
+
+```{r}
+length(seeds_GSE158752) # 575
+length(seeds_GSE119579) # 63
+
+nrow(DEXSeq_res52) # 31768
+nrow(DEXSeq_res79)
+```
+

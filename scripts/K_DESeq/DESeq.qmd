@@ -13,7 +13,9 @@ library(tidyverse)
 library(gridExtra)
 ```
 
-## 
+```{r}
+load("../prepared_data.RData")
+```
 
 ```{r}
 counts_df79<-gene_79
@@ -265,6 +267,29 @@ pca_52_age
 dds52_deseq_with_c<-DESeq(dds52_deseq_r_with_c)
 ```
 
+### DESeq with confounders + batch
+
+```{r}
+dds52_with_c_and_b<-DESeqDataSetFromMatrix(
+  countData = counts_mat52,
+  colData = meta_df52,
+  design = ~age+sex+group+batch
+)
+```
+
+#### Filtering
+
+```{r}
+keep_dds52_with_c_and_b<-rowSums(counts(dds52_with_c_and_b))>=10
+dds52_deseq_r_with_c_and_b<-dds52_with_c_and_b[keep_dds52_with_c_and_b,]
+```
+
+#### Run DESeq with confounders + batch
+
+```{r}
+dds52_deseq_with_c_and_b<-DESeq(dds52_deseq_r_with_c_and_b)
+```
+
 ## Prepare for Deseq for geneset 79
 
 ```{r}
@@ -286,6 +311,12 @@ table(meta_df79$group, meta_df79$batch)
 summary(meta_df79$age[meta_df79$group == "control"])
 
 summary(meta_df79$age[meta_df79$group == "asthma"])
+```
+
+```{r}
+counts_mat79 <- counts_df79 |>
+  column_to_rownames("gene_id") |>
+  as.matrix()
 ```
 
 ### DESeq only for condition
@@ -439,6 +470,18 @@ n_sig79_only <- sum(res79_only_c$padj < 0.05, na.rm = TRUE)
 n_sig79_with <- sum(res79_with_c$padj < 0.05, na.rm = TRUE)
 ```
 
+for with batch
+
+```{r}
+res52_with_c_and_b <- results(
+  dds52_deseq_with_c_and_b,
+  contrast = c("group", "asthma", "control"),
+  alpha = 0.05
+)
+n_sig52_with_c_and_b <- sum(res52_with_c_and_b$padj < 0.05, na.rm = TRUE)
+n_sig52_with_c_and_b
+```
+
 #### Number of significant differentially expressed genes in each test
 
 ```{r}
@@ -494,6 +537,48 @@ c(
 )
 ```
 
+#### Test how many samples and genes were tested and how many had pval,padk \<0.05 in dataset ending in 52 for batch
+
+```{r}
+c(
+  samples = ncol(dds52_deseq_with_c_and_b),
+  genes_tested = sum(!is.na(res52_with_c_and_b$pvalue)),
+  genes_with_padj = sum(!is.na(res52_with_c_and_b$padj)),
+  pvalue_below_005 = sum(res52_with_c_and_b$pvalue < 0.05, na.rm = TRUE),
+  padj_below_005 = sum(res52_with_c_and_b$padj < 0.05, na.rm = TRUE)
+)
+```
+
+#### Number of common genes between the  tests for the dataset ending in 52 with con and with con and batch
+
+```{r}
+sig52_with_c_and_b <- rownames(res52_with_c_and_b)[
+  !is.na(res52_with_c_and_b$padj) & res52_with_c_and_b$padj < 0.05
+]
+
+sig52_with <- rownames(res52_with_c)[
+  !is.na(res52_with_c$padj) & res52_with_c$padj < 0.05
+]
+
+n_common52_between_with_c <- length(intersect(sig52_with_c_and_b, sig52_with))
+n_common52_between_with_c
+```
+
+#### Number of common genes between the  tests for the dataset ending in 52 only group and with con and batch
+
+```{r}
+sig52_only <- rownames(res52_only_c)[
+  !is.na(res52_only_c$padj) & res52_only_c$padj < 0.05
+]
+
+sig52_with_c_and_b <- rownames(res52_with_c_and_b)[
+  !is.na(res52_with_c_and_b$padj) & res52_with_c_and_b$padj < 0.05
+]
+
+n_common52_only_and_b <- length(intersect(sig52_only, sig52_with_c_and_b))
+n_common52_only_and_b
+```
+
 #### Test how many samples and genes were tested and how many had pval,padk \<0.05 in dataset ending in 79
 
 ```{r}
@@ -509,13 +594,6 @@ c(
 ## Volacano plots
 
 ### For the adjusted set ending in 52
-
-```{r}
-gene_names <- isoInfo |>
-  dplyr::select(gene_id, gene_name) |>
-  distinct()
-anyDuplicated(gene_names$gene_id)
-```
 
 ```{r}
 res_df_52 <- as_tibble(res52_with_c, rownames = "gene") |>
@@ -565,7 +643,7 @@ volcano_spec_52<-ggplot(res_df_52, aes(x = log2FoldChange, y = -log10(padj))) +
 volcano_spec_52
 ```
 
-### For the adjusted set ending in 52
+### For the adjusted set ending in 79
 
 ```{r}
 res_df_79 <- as_tibble(res79_with_c, rownames = "gene") |>
@@ -619,11 +697,82 @@ deseq_res52_tbl <- as_tibble(
   res52_with_c,
   rownames = "EnsemblGeneID"
 )
+```
 
-deseq_res79_tbl <- as_tibble(
-  res79_with_c,
-  rownames = "EnsemblGeneID"
-)
+### Check for duplicates
+
+```{r}
+gene_mapping |>
+  dplyr::count(GeneID) |>
+  dplyr::filter(n > 1)
+```
+
+### Map geneset ending in 79
+
+#### Check mapping
+
+```{r}
+gene_mapping |>
+  filter(GeneID %in% sig79_with)
+```
+
+#### Add ensemble id
+
+```{r}
+deseq_res79_tbl <- as_tibble(res79_with_c, rownames = "GeneID") |>
+  left_join(gene_mapping, by = "GeneID")
+```
+
+#### Checks
+
+```{r}
+nrow(deseq_res79_tbl) == nrow(res79_with_c)
+#how many genes got and ensemble id
+sum(!is.na(deseq_res79_tbl$EnsemblGeneID)) 
+```
+
+### Map geneset ending in 52
+
+#### Check mapping
+
+```{r}
+gene_mapping |>
+  filter(GeneID %in% sig52_with)
+```
+
+#### Add ensemble id
+
+```{r}
+deseq_res52_tbl <- as_tibble(res52_with_c, rownames = "GeneID") |>
+  left_join(gene_mapping, by = "GeneID")
+```
+
+#### Checks
+
+```{r}
+nrow(deseq_res52_tbl) == nrow(res52_with_c)
+#how many genes got and ensemble id
+sum(!is.na(deseq_res52_tbl$EnsemblGeneID)) 
+```
+
+### Check how many genes from the significant ones got an ensemble id
+
+```{r}
+deseq_res79_tbl |>
+  filter(!is.na(padj), padj < 0.05) |>
+  summarise(
+    significant = n(),
+    mapped = sum(!is.na(EnsemblGeneID))
+  )
+```
+
+```{r}
+deseq_res52_tbl |>
+  filter(!is.na(padj), padj < 0.05) |>
+  summarise(
+    significant = n(),
+    mapped = sum(!is.na(EnsemblGeneID))
+  )
 ```
 
 # Create seeds lists
@@ -648,87 +797,4 @@ readr::write_tsv(seeds79, "../../data/seeds_lists/GSE119579_seeds.tsv")
 
 readr::write_tsv(deseq_res52_tbl, "../../data/DESeq_res/GSE158752_DESeq2.tsv")
 readr::write_tsv(deseq_res79_tbl, "../../data/DESeq_res/GSE119579_DESeq2.tsv")
-```
-
-```{r}
-ggsave(filename = "../../results/K_DESeq/Combined_distr.png",plot= com_distr, dpi=300 )
-ggsave(filename = "../../results/K_DESeq/PCA_only_with_group_condition.png",plot= pca_only_c_both, dpi=300 )
-ggsave(filename = "../../results/K_DESeq/PCA_with_confounder_age.png",plot= pca_with_c_all_age, dpi=300 )
-ggsave(filename = "../../results/K_DESeq/PCA_with_confounder_sex.png",plot= pca_with_c_all_sex, dpi=300 )
-ggsave(filename = "../../results/K_DESeq/PCA_confounder_batch.png",plot= pca_52_batch, dpi=300 )
-ggsave(filename = "../../results/K_DESeq/volcano_52.png",plot= volcano_spec_52, dpi=300 )
-ggsave(
-  filename = "../../results/K_DESeq/volcano_52.png",
-  plot = volcano_spec_52,
-  width = 10,
-  height = 6,
-  dpi = 300,
-  bg = "white"
-)
-ggsave(
-  filename = "../../results/K_DESeq/volcano_79.png",
-  plot = volcano_spec_79,
-  width = 10,
-  height = 6,
-  dpi = 300,
-  bg = "white"
-)
-```
-
-**Summary of differential expression analysis**
-
-```{r}
-summary_results <- tibble(
-  Metric = c(
-    "Total samples",
-    "Asthma samples",
-    "Healthy controls",
-    "Genes after filtering",
-    "Unadjusted DEGs",
-    "Adjusted DEGs",
-    "Common DEGs between models",
-    "Upregulated in asthma",
-    "Downregulated in asthma"
-  ),
-
-  GSE158752 = c(
-    nrow(meta_df52),
-    sum(meta_df52$group == "asthma"),
-    sum(meta_df52$group == "control"),
-    nrow(res52_with_c),
-    n_sig52_only,
-    n_sig52_with,
-    n_common52,
-    sum(res52_with_c$padj < 0.05 & 
-          res52_with_c$log2FoldChange > 0, na.rm = TRUE),
-    sum(res52_with_c$padj < 0.05 & 
-          res52_with_c$log2FoldChange < 0, na.rm = TRUE)
-  ),
-
-  GSE119579 = c(
-    nrow(meta_df79),
-    sum(meta_df79$group == "asthma"),
-    sum(meta_df79$group == "control"),
-    nrow(res79_with_c),
-    n_sig79_only,
-    n_sig79_with,
-    n_common79,
-    sum(res79_with_c$padj < 0.05 & 
-          res79_with_c$log2FoldChange > 0, na.rm = TRUE),
-    sum(res79_with_c$padj < 0.05 & 
-          res79_with_c$log2FoldChange < 0, na.rm = TRUE)
-  )
-)
-
-knitr::kable(
-  summary_results,
-  caption = "Summary of differential gene expression analysis"
-)
-```
-
-```{r}
-readr::write_tsv(
-  summary_results,
-  "../../data/DESeq_res/DESeq2_summary.tsv"
-)
 ```
