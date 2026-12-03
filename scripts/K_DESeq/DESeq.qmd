@@ -457,7 +457,7 @@ res79_with_c <- results(
 )
 ```
 
-#### Filter for padj\<0.05
+#### Filter for padj<0.05
 
 ```{r}
 n_sig52_only <- sum(res52_only_c$padj < 0.05, na.rm = TRUE)
@@ -467,7 +467,7 @@ n_sig79_only <- sum(res79_only_c$padj < 0.05, na.rm = TRUE)
 n_sig79_with <- sum(res79_with_c$padj < 0.05, na.rm = TRUE)
 ```
 
-for with batch
+for with batch #5781
 
 ```{r}
 res52_with_c_and_b <- results(
@@ -490,22 +490,22 @@ c(
 )
 ```
 
-#### Number of common genes between the two tests for the dataset ending in 52
+#### Number of common genes between the two tests for the dataset ending in 52 #3085 
 
 ```{r}
 sig52_only <- rownames(res52_only_c)[
   !is.na(res52_only_c$padj) & res52_only_c$padj < 0.05
 ]
 
-sig52_with <- rownames(res52_with_c)[
-  !is.na(res52_with_c$padj) & res52_with_c$padj < 0.05
+sig52_with_and_b <- rownames(res52_with_c_and_b)[
+  !is.na(res52_with_c_and_b$padj) & res52_with_c_and_b$padj < 0.05
 ]
 
-n_common52 <- length(intersect(sig52_only, sig52_with))
+n_common52 <- length(intersect(sig52_only, sig52_with_and_b))
 n_common52
 ```
 
-#### Number of common genes between the two tests for the dataset ending in 79
+#### Number of common genes between the two tests for the dataset ending in 79 $4
 
 ```{r}
 sig79_only <- rownames(res79_only_c)[
@@ -522,17 +522,7 @@ sig79_with
 n_common79
 ```
 
-#### Test how many samples and genes were tested and how many had pval,padk \<0.05 in dataset ending in 52
 
-```{r}
-c(
-  samples = ncol(dds52_deseq_with_c),
-  genes_tested = sum(!is.na(res52_with_c$pvalue)),
-  genes_with_padj = sum(!is.na(res52_with_c$padj)),
-  pvalue_below_005 = sum(res52_with_c$pvalue < 0.05, na.rm = TRUE),
-  padj_below_005 = sum(res52_with_c$padj < 0.05, na.rm = TRUE)
-)
-```
 
 #### Test how many samples and genes were tested and how many had pval,padk \<0.05 in dataset ending in 52 for batch
 
@@ -546,7 +536,7 @@ c(
 )
 ```
 
-#### Number of common genes between the tests for the dataset ending in 52 with con and with con and batch
+#### Number of common genes between the tests for the dataset ending in 52 with con and with con and batch #4007
 
 ```{r}
 sig52_with_c_and_b <- rownames(res52_with_c_and_b)[
@@ -561,7 +551,7 @@ n_common52_between_with_c <- length(intersect(sig52_with_c_and_b, sig52_with))
 n_common52_between_with_c
 ```
 
-#### Number of common genes between the tests for the dataset ending in 52 only group and with con and batch
+#### Number of common genes between the tests for the dataset ending in 52 only group and with con and batch #3085
 
 ```{r}
 sig52_only <- rownames(res52_only_c)[
@@ -784,5 +774,21 @@ summary_table <- tibble(
 )
 
 summary_table
+```
+```{r}
+sig79 <- deseq_res79_tbl |>
+  dplyr::filter(!is.na(padj), padj < 0.05) |>
+  dplyr::select(EnsemblGeneID, log2FoldChange, padj)
+
+comparison <- sig79 |>
+  inner_join(
+    deseq_res52_batch_tbl |>
+      dplyr::select(EnsemblGeneID, log2FoldChange, padj),
+    by = "EnsemblGeneID",
+    suffix = c("_79", "_52"),
+    na_matches = "never"
+  )
+
+comparison
 ```
 
