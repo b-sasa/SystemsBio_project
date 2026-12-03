@@ -249,7 +249,6 @@ write_tsv(DEXSeq_res52, "../data/dexseq/GSE158752_DEXSeq_batch.tsv")
 write_tsv(DEXSeq_res79, "../data/dexseq/GSE119579_DEXSeq.tsv")
 ```
 
-
 ```{r}
 length(seeds_GSE158752) # 575
 length(seeds_GSE119579) # 63
@@ -258,3 +257,54 @@ nrow(DEXSeq_res52) # 31768
 nrow(DEXSeq_res79)
 ```
 
+## Statistics
+
+```{r}
+iso52_table <- read_tsv("../data/dexseq/GSE158752_DEXSeq_batch.tsv")
+iso79_table <- read_tsv("../data/dexseq/GSE119579_DEXSeq.tsv")
+
+sig_iso52_table <- iso52_table |>
+                  filter(padj<0.05,!is.na(padj))
+sig_iso79_table <- iso79_table |>
+                  filter(padj<0.05, !is.na(padj))
+
+```
+
+```{r}
+n_iso_52 <- length(rownames(iso_52))
+n_iso_52
+n_iso_79 <- length(rownames(iso_79))
+n_iso_79
+
+common_iso <- intersect(rownames(iso_52), rownames(iso_79))
+n_common_iso <- length(common_iso)
+n_common_iso
+```
+
+```{r}
+#percentage of significant isoforms
+percent_of_sig52 <- (n_sig_isoform_52/n_iso_52)*100 #0.56561
+percent_of_sig52
+percent_of_sig79 <- (n_sig_isoform_79/n_iso_79)*100 #0.02943969
+percent_of_sig79
+
+#common significant isoforms
+common_sigisos <- intersect(
+  as.character(sig_iso52_table$EnsemblTranscriptID),
+  as.character(sig_iso79_table$EnsemblTranscriptID)
+)
+
+
+length(common_sigisos) # 0
+n_sig_isoform_52 #1537
+n_sig_isoform_79 #80
+
+#percentage of the ones that are in both within the significants
+percent_of_com52 <- (length(common_sigisos)/n_sig_isoform_52)*100
+percent_of_com52
+percent_of_com79 <- (length(common_sigisos)/n_sig_isoform_79)*100
+percent_of_com79
+
+
+
+```
