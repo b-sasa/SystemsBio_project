@@ -1,0 +1,3 @@
+dataset,genes,DESeq2,DEXSeq,Joint,unique_joint
+GSE119579,8557,0,68,64,2
+GSE158752,12209,2405,1018,3695,943
