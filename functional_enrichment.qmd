@@ -67,7 +67,7 @@ background: all genes from our cleaned dataset
 
 ## Calculate the enrichment for gene set 52
 
-### BP: Biological process
+### BP: Biological process552
 
 ```{r}
 compute_enrichment <- function(ora, n_genes, n_universe) {
@@ -91,6 +91,16 @@ top10_bp <- head(BP_gsea[order(BP_gsea$padj, BP_gsea$pval), ], 10)
 top10_bp
 ```
 
+The over-representation analysis revealed significant enrichment of biological processes associated with protein localization, intracellular transport, protein modification and protein transport. These processes may be related to the molecular mechanisms underlying airway inflammation in asthma, particularly cytokine-mediated signaling.
+
+Cytokines are signaling proteins that play an essential role in regulating immune and inflammatory responses. In type 2 asthma, cytokines such as IL-4 and IL-13 activate intracellular signaling pathways, including the JAK–STAT pathway. Upon activation and phosphorylation, the transcription factor STAT6 translocates from the cytoplasm into the nucleus, where it regulates the expression of genes involved in airway inflammation and mucus production. This nuclear translocation represents an example of protein localization.
+
+Furthermore, the production and secretion of many cytokines require protein processing in the endoplasmic reticulum and Golgi apparatus, followed by intracellular vesicular transport and extracellular secretion. These mechanisms may partly explain the enrichment of protein localization and intracellular transport pathways among the differentially expressed genes.
+
+In the context of GSE158752, protein localization may also be relevant to the regulation of ACE2, as previous studies have demonstrated that type 2 inflammatory signaling can influence ACE2 glycosylation and its abundance at the apical surface of airway epithelial cells.
+
+Overall, the enrichment of these biological processes may reflect alterations in inflammatory signaling, protein trafficking and airway epithelial function associated with asthma. However, further investigation of the individual genes contributing to pathway enrichment is necessary to establish the involvement of these specific molecular mechanisms.
+
 ### MF: Molecular Function
 
 ```{r}
@@ -101,6 +111,12 @@ MF_gsea <- compute_enrichment(MF_gsea, length(target_52), length(background_52))
 top10_mf <- head(MF_gsea[order(MF_gsea$padj, MF_gsea$pval), ], 10)
 top10_mf
 ```
+
+The Molecular Function enrichment analysis revealed an over-representation of functions associated with nucleotide binding, molecular adaptor activity, enzyme regulation, transcriptional regulation and the transfer of phosphorus-containing groups. These findings complement the Biological Process enrichment results, particularly those related to protein localization, intracellular transport and protein modification.
+
+These molecular functions may be associated with cytokine-mediated inflammatory signaling in asthma. For instance, the activation of the JAK–STAT signaling pathway by cytokines such as IL-4 and IL-13 involves ATP-dependent protein phosphorylation, followed by the nuclear translocation of transcription factors and the regulation of inflammation-related gene expression. Furthermore, the enrichment of cytoskeletal protein binding may reflect alterations in intracellular trafficking, epithelial organization and airway remodeling.
+
+Together, the Biological Process and Molecular Function enrichment results suggest potential alterations in intracellular signaling, protein trafficking and transcriptional regulation associated with asthma. However, further investigation of the individual genes contributing to these enriched GO terms is required to establish the involvement of specific inflammatory signaling pathways.
 
 ### CC: Cellular Component
 
@@ -131,6 +147,22 @@ BP_gsea <- compute_enrichment(BP_gsea, length(target_79) , length(background_79)
 ```{r}
 top10_bp <- head(BP_gsea[order(BP_gsea$padj, BP_gsea$pval), ], 10) 
 top10_bp
+```
+
+```{r}
+topPathways <- BP_gsea  |>
+  dplyr::arrange(padj) |>
+  dplyr::slice(1:5)
+
+ggplot(topPathways,
+       mapping = aes(x = reorder(pathway, NES),
+                     y = NES)) +
+  geom_col() +
+  coord_flip() +
+  labs(x = "Pathway",
+       y = "Normalized Enrichment Score (NES)",
+       title = "Top 5 Enriched Pathways") +
+  theme_minimal()
 ```
 
 ### MF: Molecular Function
