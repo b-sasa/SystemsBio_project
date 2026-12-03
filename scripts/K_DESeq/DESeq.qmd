@@ -791,4 +791,48 @@ comparison <- sig79 |>
 
 comparison
 ```
+```{r}
+length(rownames(iso_52))
+length(rownames(iso_79))
+```
+
+```{r}
+genes52 <- unique(na.omit(deseq_res52_batch_tbl$EnsemblGeneID))
+genes79 <- unique(na.omit(deseq_res79_tbl$EnsemblGeneID))
+
+common_genes <- intersect(genes52, genes79)
+
+length(genes52)
+length(genes79)
+length(common_genes)
+```
+
+```{r}
+length(common_genes) / length(genes52) * 100
+
+length(common_genes) / length(genes79) * 100
+```
+
+```{r}
+setequal(rownames(iso_52), rownames(iso_79))
+identical(rownames(iso_52), rownames(iso_79))
+```
+
+```{r}
+length(rownames(gene_52))
+length(rownames(gene_79))
+setequal(rownames(gene_52), rownames(gene_79))
+identical(rownames(gene_52), rownames(gene_79))
+length(intersect(rownames(gene_52), rownames(gene_79)))
+```
+
+```{r}
+dim(gene_52)
+dim(gene_79)
+
+identical(gene_52, gene_79)
+
+head(colnames(gene_52))
+head(colnames(gene_79))
+```
 
