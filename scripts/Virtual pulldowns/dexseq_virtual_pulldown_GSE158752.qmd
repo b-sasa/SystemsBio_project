@@ -94,24 +94,13 @@ write.table(
 Make a graph with the desired cut-off
 
 ```{r}
-# Cut-off = 0.2
-V(g_02)$type <- ifelse(V(g_02)$name %in% seeds, "Seed", "Neighbour")
-
-ggraph(g_02, layout = "kk") +
-  geom_edge_link(linewidth = 0.1, color = "gray") +
-  geom_node_point(aes(color = type), size = 2) +
-  geom_node_text(aes(label = name), size = 1) +
-  theme_void()
-```
-
-```{r}
 # Cut-off = 0.8
 V(g_08)$type <- ifelse(V(g_08)$name %in% seeds, "Seed", "Neighbour")
 
 ggraph(g_08, layout = "kk") +
   geom_edge_link(linewidth = 0.1, color = "gray") +
   geom_node_point(aes(color = type), size = 2) +
-  geom_node_text(aes(label = name), size = 1) +
+  geom_node_text(aes(label = ifelse(type == "Seed", name, "")), size = 1) +
   theme_void()
 ```
 
@@ -124,7 +113,7 @@ V(g_02)$cluster <- factor(membership(cl))
 ggraph(g_02, layout = "kk") +
   geom_edge_link(linewidth = 0.1, color = "gray") +
   geom_node_point(aes(color = cluster), size = 2) +
-  geom_node_text(aes(label = name), size = 1) +
+  geom_node_text(aes(label = ifelse(type == "Seed", name, "")), size = 1) +
   theme_void()
 ```
 

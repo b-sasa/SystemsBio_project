@@ -100,20 +100,18 @@ V(g_08)$type <- ifelse(V(g_08)$name %in% seeds, "Seed", "Neighbour")
 ggraph(g_08, layout = "kk") +
   geom_edge_link(linewidth = 0.1, color = "gray") +
   geom_node_point(aes(color = type), size = 1) +
-  geom_node_text(aes(label = ifelse(type == "Seed", name, "")), size = 1) +
   theme_void()
 ```
 
 Find clusters within the network
 
 ```{r}
-cl <- cluster_louvain(g_02, weights = NULL, resolution = 0.4)
-V(g_02)$cluster <- factor(membership(cl))
+cl <- cluster_louvain(g_08, weights = NULL, resolution = 0.4)
+V(g_08)$cluster <- factor(membership(cl))
 
-ggraph(g_02, layout = "kk") +
+ggraph(g_08, layout = "kk") +
   geom_edge_link(linewidth = 0.1, color = "gray") +
-  geom_node_point(aes(color = cluster), size = 2) +
-  geom_node_text(aes(label = name), size = 1) +
+  geom_node_point(aes(color = cluster), size = 1) +
   theme_void()
 ```
 

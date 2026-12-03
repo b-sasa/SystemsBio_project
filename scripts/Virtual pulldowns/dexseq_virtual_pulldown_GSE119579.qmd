@@ -76,44 +76,44 @@ Run the virtual pulldown function
 # Cut-off = 0.2
 g_02  <- filter_virtual_pulldown(sub_graph, graph, 0.2)
 
-g_02_dataframe <- as_data_frame(g_02, what = "edges")
-g_02_dataframe <- g_02_dataframe[, c("from", "to")]
+# Cut-off = 0.8
+g_08  <- filter_virtual_pulldown(sub_graph, graph, 0.8)
+
+g_08_dataframe <- as_data_frame(g_08, what = "edges")
+g_08_dataframe <- g_08_dataframe[, c("from", "to")]
 
 write.table(
-  g_02_dataframe,
-  "../../data/interaction_networks/DEXSeq_GSE119579_02.tsv",
+  g_08_dataframe,
+  "../../data/interaction_networks/DEXSeq_GSE119579_08.tsv",
   sep = "\t",
   row.names = FALSE,
   quote = FALSE
 )
-
-# Cut-off = 0.8
-g_08  <- filter_virtual_pulldown(sub_graph, graph, 0.8)
 ```
 
 Make a graph with the desired cut-off
 
 ```{r}
 # Cut-off = 0.2
-V(g_02)$type <- ifelse(V(g_02)$name %in% seeds, "Seed", "Neighbour")
+V(g_08)$type <- ifelse(V(g_08)$name %in% seeds, "Seed", "Neighbour")
 
-ggraph(g_02, layout = "kk") +
+ggraph(g_08, layout = "kk") +
   geom_edge_link(linewidth = 0.1, color = "gray") +
   geom_node_point(aes(color = type), size = 2) +
-  geom_node_text(aes(label = name), size = 1) +
+  geom_node_text(aes(label = ifelse(type == "Seed", name, "")), size = 1) +
   theme_void()
 ```
 
 Find clusters within the network
 
 ```{r}
-cl <- cluster_louvain(g_02, weights = NULL, resolution = 1)
-V(g_02)$cluster <- factor(membership(cl))
+cl <- cluster_louvain(g_08, weights = NULL, resolution = 1)
+V(g_08)$cluster <- factor(membership(cl))
 
-ggraph(g_02, layout = "kk") +
+ggraph(g_08, layout = "kk") +
   geom_edge_link(linewidth = 0.1, color = "gray") +
   geom_node_point(aes(color = cluster), size = 2) +
-  geom_node_text(aes(label = name), size = 1) +
+  geom_node_text(aes(label = ifelse(type == "Seed", name, "")), size = 1) +
   theme_void()
 ```
 
@@ -121,7 +121,7 @@ Do enrichment analysis for each cluster
 
 ```{r}
 # Find out how many nodes belong to each cluster
-n_clusters <- sort(table(V(g_02)$cluster), decreasing = TRUE)
+n_clusters <- sort(table(V(g_08)$cluster), decreasing = TRUE)
 n_clusters
 ```
 
