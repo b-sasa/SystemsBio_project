@@ -549,7 +549,7 @@ c(
 )
 ```
 
-#### Number of common genes between the  tests for the dataset ending in 52 with con and with con and batch
+#### Number of common genes between the tests for the dataset ending in 52 with con and with con and batch
 
 ```{r}
 sig52_with_c_and_b <- rownames(res52_with_c_and_b)[
@@ -564,7 +564,7 @@ n_common52_between_with_c <- length(intersect(sig52_with_c_and_b, sig52_with))
 n_common52_between_with_c
 ```
 
-#### Number of common genes between the  tests for the dataset ending in 52 only group and with con and batch
+#### Number of common genes between the tests for the dataset ending in 52 only group and with con and batch
 
 ```{r}
 sig52_only <- rownames(res52_only_c)[
@@ -797,4 +797,27 @@ readr::write_tsv(seeds79, "../../data/seeds_lists/GSE119579_seeds.tsv")
 
 readr::write_tsv(deseq_res52_tbl, "../../data/DESeq_res/GSE158752_DESeq2.tsv")
 readr::write_tsv(deseq_res79_tbl, "../../data/DESeq_res/GSE119579_DESeq2.tsv")
+```
+
+```{r}
+deseq_res52_batch_tbl <- as.data.frame(res52_with_c_and_b) |>
+  tibble::rownames_to_column("EnsemblGeneID")
+```
+
+```{r}
+seeds52_batch <- deseq_res52_batch_tbl |>
+  dplyr::filter(!is.na(padj), padj < 0.05) |>
+  dplyr::select(EnsemblGeneID, log2FoldChange, padj)
+```
+
+```{r}
+readr::write_tsv(
+  deseq_res52_batch_tbl,
+  "../../data/DESeq_res/GSE158752_DESeq2_batch.tsv"
+)
+
+readr::write_tsv(
+  seeds52_batch,
+  "../../data/seeds_lists/GSE158752_seeds_batch.tsv"
+)
 ```
