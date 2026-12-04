@@ -326,7 +326,7 @@ shared_degs <- both |>
 # Strict shared DEGs (Kostas had MYBL1, in opposite directions)
 shared_degs |> filter(level == "strict")
 
-shared_summary <- shared_degs |> count(level, direction)
+shared_summary <- shared_degs |> dplyr::count(level, direction)
 shared_summary
 
 write_csv(shared_degs, file.path(out_dir, "shared_DEGs.csv"))
