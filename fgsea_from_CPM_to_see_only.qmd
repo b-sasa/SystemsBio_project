@@ -1,0 +1,149 @@
+---
+title: "fgsea"
+format: html
+editor: visual
+---
+
+# Biological processes - GSEA
+
+## Rank genes
+
+```{r}
+ranked_genes <- res1$stat
+names(ranked_genes) <- rownames(res1)
+
+ranked_genes <- ranked_genes[!is.na(ranked_genes)]
+ranked_genes <- ranked_genes[names(ranked_genes) != ""]
+```
+
+Prepares a named vector of gene statistics for Gene Set Enrichment Analysis (GSEA), using your DESeq2 results.
+
+## Run fgsea against MSigDB gene sets
+
+```{r}
+gene_sets <- msigdbr(species = "Homo sapiens", category = "C5", subcategory = "BP")
+gene_sets <- split(x = gene_sets$gene_symbol, f = gene_sets$gs_name) # converts to a format needed by fgsea
+
+set.seed(42) # reproducible permutations
+fgsea_res <- fgsea(
+  pathways = gene_sets,
+  stats = ranked_genes, # stats: gene names for GSEA
+  nPermSimple = 10000
+) # raise from the default 1000 to resolve more pathway p-values
+```
+
+## **Visualize the enriched pathways**
+
+```{r}
+topPathways_top5 <- fgsea_res |>
+  dplyr::arrange(padj) |>
+  dplyr::slice(1:5)
+
+pathways <- ggplot(
+  topPathways_top5,
+  mapping = aes(x = reorder(pathway, NES), y = NES)
+) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    x = "Pathway",
+    y = "Normalized Enrichment Score (NES)",
+    title = "Top 5 Enriched Pathways"
+  ) +
+  theme_minimal()
+pathways
+```
+
+The GSEA results show that the top five enriched pathways are mainly associated with DNA repair, chromosome organization and cell cycle regulation. All five pathways have positive normalized enrichment scores (NES \> 2), indicating enrichment in responders compared with non-responders.
+
+## **GSEA table**
+
+```{r}
+number_of_top_pathways_up <- 10
+number_of_top_pathways_down <- 10
+
+topPathwaysUp <- fgsea_res[ES > 0][head(order(pval), n = number_of_top_pathways_up), pathway]
+topPathwaysDown <- fgsea_res[ES < 0][head(order(pval), n = number_of_top_pathways_down), pathway]
+topPathways_table <- c(topPathwaysUp, rev(topPathwaysDown))
+```
+
+Selects the 10 most statistically significant positively enriched pathways and the 10 most statistically significant negatively enriched pathways from your GSEA results.
+
+```{r}
+gsea_table <- plotGseaTable(
+  gene_sets[topPathways_table],
+  stats = ranked_genes,
+  fgseaRes = fgsea_res,
+  gseaParam = 0.5
+)
+gsea_table
+```
+
+GSEA revealed distinct biological processes associated with the two response groups. Responders showed significant enrichment of pathways related to DNA repair, chromosome organization and cell cycle regulation, whereas non-responders exhibited enrichment of pathways associated with cell migration, adhesion and vascular development. These findings suggest that differences in cell proliferation and cellular motility may be associated with treatment response, although further investigation is required to establish their biological significance.
+
+```{r}
+enr1 <- plotEnrichment(
+  gene_sets[[head(fgsea_res[order(padj), ], 1)$pathway]],
+  ranked_genes
+) +
+  labs(title = head(fgsea_res[order(padj), ], 1)$pathway) +
+  coord_cartesian(ylim = c(-0.6, 0.4))
+enr1
+```
+
+The GSEA enrichment plot demonstrates significant positive enrichment of the cell cycle process pathway in responders. Cell cycle-related genes are predominantly concentrated towards the top of the ranked gene list, suggesting that cell cycle regulation and proliferation may be associated with treatment response.
+
+```{r}
+enr2 <- plotEnrichment(
+  gene_sets[[head(fgsea_res[order(abs(NES)), ], 1)$pathway]],
+  ranked_genes
+) +
+  labs(title = head(fgsea_res[order(abs(NES)), ], 1)$pathway) +
+  coord_cartesian(ylim = c(-0.6, 0.4)) # to keep it in the same axis as the most enriched for comparison
+enr2
+```
+
+The above code selects and visualizes the least enriched pathway among pathways. Searches among all pathways, regardless of their size.
+
+The GSEA enrichment plot for the regulation of cardiac muscle cell action potential pathway shows relatively weak enrichment, with pathway-associated genes distributed throughout the ranked gene list. The running enrichment score fluctuates around zero without a pronounced positive or negative peak, suggesting no clear preferential enrichment in either response group. Statistical significance should be confirmed using the corresponding adjusted p-value.
+
+```{r}
+enr3 <- plotEnrichment(
+  gene_sets[[head(fgsea_res[size >= 50][order(abs(NES)), ], 1)$pathway]],
+  ranked_genes
+) +
+  labs(title = head(fgsea_res[size >= 50][order(abs(NES)), ], 1)$pathway) +
+  coord_cartesian(ylim = c(-0.6, 0.4)) # to keep it in the same axis as the most enriched for comparison
+enr3
+```
+
+The above code selects and visualizes the least enriched pathway among pathways containing at least 50 genes. Small pathways can show weak enrichment simply because they contain very few genes distributed throughout the ranked list.
+
+The ER–nucleus signaling pathway exhibited weak negative enrichment, with genes distributed throughout the ranked gene list. In contrast to the cell cycle process pathway, no pronounced enrichment pattern was observed, suggesting limited association with treatment response. However, the adjusted p-value should be examined to determine statistical significance.
+
+```{r}
+enr4 <- plotEnrichment(
+  gene_sets[[head(fgsea_res[ES < 0][order(padj), ], 1)$pathway]],
+  ranked_genes
+) +
+  labs(title = head(fgsea_res[ES < 0][order(padj), ], 1)$pathway)
+enr4
+```
+
+The code selects and visualizes the most statistically significant negatively enriched pathway, meaning a pathway enriched in non-responders (NR).
+
+```{r}
+reactome_sets <- msigdbr(species = "Homo sapiens", category = "C2", subcategory = "CP:REACTOME")
+reactome_sets <- split(x = reactome_sets$gene_symbol, f = reactome_sets$gs_name)
+
+enr5 <- plotEnrichment(
+  reactome_sets[["REACTOME_FORMATION_OF_FIBRIN_CLOT_CLOTTING_CASCADE"]],
+  ranked_genes
+) +
+  labs(title = "Reactome pathway: Formation of fibrin clot / clotting cascade")
+enr5
+```
+
+This code retrieves human Reactome pathways and generates a GSEA enrichment plot for a manually selected pathway related to blood clot formation.
+
+The Reactome pathway associated with fibrin clot formation and the clotting cascade exhibited strong negative enrichment, with pathway-associated genes predominantly concentrated towards the lower end of the ranked gene list. This suggests that coagulation-related processes may be associated with non-response to treatment, consistent with the differential expression analysis.

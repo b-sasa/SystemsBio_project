@@ -1,0 +1,305 @@
+---
+title: "functional_enrichment"
+format: html
+editor: visual
+---
+
+## Quarto
+
+Quarto enables you to weave together content and executable code into a finished document. To learn more about Quarto see <https://quarto.org>.
+
+## Running Code
+
+When you click the **Render** button a document will be generated that includes both content and the output of embedded code. You can embed code like this:
+
+```{r}
+1 + 1
+```
+
+You can add options to executable code like this
+
+```{r}
+#| echo: false
+2 * 2
+```
+
+The `echo: false` option disables the printing of code (only output is displayed).
+
+# Overrepresentation analysis
+
+### Retrieve the gene ontology gene set
+
+```{r}
+library(msigdbr)
+library(fgsea)
+library(ggplot2)
+library(gridExtra)
+BP_df = msigdbr(species = "Homo sapiens", collection = "C5", subcollection =
+"GO:BP")
+# Convert the msigdbr table into the named list of gene sets required by fora()
+BP_list = split(x = BP_df$ensembl_gene, f = BP_df$gs_name)
+MF_df = msigdbr(species = "Homo sapiens", collection = "C5", subcollection =
+"GO:MF")
+MF_list = split(x = MF_df$ensembl_gene, f = MF_df$gs_name)
+CC_df = msigdbr(species = "Homo sapiens", collection = "C5", subcollection =
+"GO:CC")
+CC_list = split(x = CC_df$ensembl_gene, f = CC_df$gs_name)
+head(BP_list[[1]])
+```
+
+## Defining the background
+
+### GSE158752
+
+```{r}
+#results from GSE158752 accounting for batch effects
+res52_deseq <- read.delim("data/DESeq_res/GSE158752_DESeq2_batch.tsv", header = TRUE)
+
+#filter for missing values in the padj column
+res52_deseq <- res52_deseq |>
+  filter(!is.na(padj))
+
+#get the names of the genes
+all52_genes <- res52_deseq$EnsemblGeneID
+length(all52_genes)
+```
+
+### GSE119579
+
+```{r}
+res79_deseq <- read.delim("data/DESeq_res/GSE119579_DESeq2.tsv", header = TRUE)
+
+#filter for missing values in the padj column
+res79_deseq <- res79_deseq |>
+  filter(!is.na(padj))
+
+#get the names of the genes
+all79_genes <- res79_deseq$EnsemblGeneID
+
+```
+
+## Defining the target
+
+### GSE158752
+
+```{r}
+anyNA(res52_deseq)
+sig52_deseq <- res52_deseq |>
+               filter(padj < 0.05)
+sig52_genes <- sig52_deseq$EnsemblGeneID
+length(sig52_genes)
+```
+
+```{r}
+not_sig52 <- length(all52_genes)-length(sig52_genes)
+not_sig52
+```
+
+### GSE119579
+
+```{r}
+anyNA(res79_deseq)
+sig79_deseq <- res79_deseq |>
+               filter(padj < 0.05)
+sig79_genes <- sig79_deseq$EnsemblGeneID
+```
+
+# Overrepresentation Analysis
+
+## GSE158752
+
+Running the fora() function
+
+```{r}
+BP_gsea52 <- fora(BP_list, sig52_genes, all52_genes)
+MF_gsea52 <- fora(MF_list, sig52_genes, all52_genes)
+CC_gsea52 <- fora(CC_list, sig52_genes, all52_genes)
+```
+
+target: name of the differentialy expressed genes
+
+background: all genes from our cleaned dataset
+
+### BP: Biological process 
+
+```{r}
+compute_enrichment <- function(ora, n_genes, n_universe) {
+ora$relative_risk <-
+(ora$overlap / ora$size) /
+(n_genes / n_universe)
+return(ora)
+}
+```
+
+##### Function for calculating the enrichment
+
+```{r}
+BP_gsea52 <- compute_enrichment(BP_gsea52, length(sig52_genes) , length(all52_genes))
+```
+
+##### Top 10 significantly enriched pathways
+
+```{r}
+top10_bp52 <- head(BP_gsea52[order(BP_gsea52$padj, BP_gsea52$pval), ], 10)
+top10_bp52
+top10_bp52 <- as.data.frame(top10_bp52)
+top10_bp52
+pathways_bp52 <-  as.data.frame(top10_bp52$pathway)
+pathways_bp52
+```
+
+The over-representation analysis revealed significant enrichment of biological processes associated with protein localization, intracellular transport, protein modification and protein transport. These processes may be related to the molecular mechanisms underlying airway inflammation in asthma, particularly cytokine-mediated signaling.
+
+Cytokines are signaling proteins that play an essential role in regulating immune and inflammatory responses. In type 2 asthma, cytokines such as IL-4 and IL-13 activate intracellular signaling pathways, including the JAK–STAT pathway. Upon activation and phosphorylation, the transcription factor STAT6 translocates from the cytoplasm into the nucleus, where it regulates the expression of genes involved in airway inflammation and mucus production. This nuclear translocation represents an example of protein localization.
+
+Furthermore, the production and secretion of many cytokines require protein processing in the endoplasmic reticulum and Golgi apparatus, followed by intracellular vesicular transport and extracellular secretion. These mechanisms may partly explain the enrichment of protein localization and intracellular transport pathways among the differentially expressed genes.
+
+In the context of GSE158752, protein localization may also be relevant to the regulation of ACE2, as previous studies have demonstrated that type 2 inflammatory signaling can influence ACE2 glycosylation and its abundance at the apical surface of airway epithelial cells.
+
+Overall, the enrichment of these biological processes may reflect alterations in inflammatory signaling, protein trafficking and airway epithelial function associated with asthma. However, further investigation of the individual genes contributing to pathway enrichment is necessary to establish the involvement of these specific molecular mechanisms.
+
+### MF: Molecular Function
+
+```{r}
+MF_gsea52 <- compute_enrichment(MF_gsea52, length(sig52_genes), length(all52_genes))
+```
+
+```{r}
+top10_mf52 <- head(MF_gsea52[order(MF_gsea52$padj, MF_gsea52$pval), ], 10)
+top10_mf52
+top10_mf52 <- as.data.frame(top10_mf52)
+top10_mf52
+pathways_mf52 <-  as.data.frame(top10_mf52$pathway)
+pathways_mf52
+```
+
+The Molecular Function enrichment analysis revealed an over-representation of functions associated with nucleotide binding, molecular adaptor activity, enzyme regulation, transcriptional regulation and the transfer of phosphorus-containing groups. These findings complement the Biological Process enrichment results, particularly those related to protein localization, intracellular transport and protein modification.
+
+These molecular functions may be associated with cytokine-mediated inflammatory signaling in asthma. For instance, the activation of the JAK–STAT signaling pathway by cytokines such as IL-4 and IL-13 involves ATP-dependent protein phosphorylation, followed by the nuclear translocation of transcription factors and the regulation of inflammation-related gene expression. Furthermore, the enrichment of cytoskeletal protein binding may reflect alterations in intracellular trafficking, epithelial organization and airway remodeling.
+
+Together, the Biological Process and Molecular Function enrichment results suggest potential alterations in intracellular signaling, protein trafficking and transcriptional regulation associated with asthma. However, further investigation of the individual genes contributing to these enriched GO terms is required to establish the involvement of specific inflammatory signaling pathways.
+
+### CC: Cellular Component
+
+```{r}
+CC_gsea52 <- compute_enrichment(CC_gsea52, length(sig52_genes), length(all52_genes))
+```
+
+```{r}
+top10_cc52 <- head(CC_gsea52[order(CC_gsea52$padj, CC_gsea52$pval), ], 10)
+top10_cc52
+top10_cc52 <- as.data.frame(top10_cc52)
+top10_cc52
+pathways_cc52 <-  as.data.frame(top10_cc52$pathway)
+pathways_cc52
+```
+
+## GSE119579
+
+Running the fora() function
+
+```{r}
+BP_gsea79 <- fora(BP_list, sig79_genes, all79_genes)
+MF_gsea79 <- fora(MF_list, sig79_genes, all79_genes)
+CC_gsea79 <- fora(CC_list, sig79_genes, all79_genes)
+
+```
+
+### BP: Biological process
+
+```{r}
+BP_gsea79 <- compute_enrichment(BP_gsea79, length(sig79_genes) , length(all79_genes))
+```
+
+##### Top 10 significantly enriched pathways
+
+```{r}
+top10_bp79 <- head(BP_gsea79[order(BP_gsea79$padj, BP_gsea79$pval), ], 10) 
+top10_bp79
+top10_bp79 <- as.data.frame(top10_bp79)
+top10_bp79
+pathways_bp79 <-  as.data.frame(top10_bp79$pathway)
+pathways_bp79
+```
+
+### MF: Molecular Function
+
+```{r}
+MF_gsea79 <- compute_enrichment(MF_gsea79, length(sig79_genes), length(all79_genes))
+```
+
+```{r}
+top10_mf79 <- head(MF_gsea79[order(MF_gsea79$padj, MF_gsea79$pval), ], 10) 
+top10_mf79
+top10_mf79 <- as.data.frame(top10_mf79)
+top10_mf79
+pathways_mf79 <-  as.data.frame(top10_mf79$pathway)
+pathways_mf79
+```
+
+### CC: Cellular Component
+
+```{r}
+CC_gsea79 <- compute_enrichment(CC_gsea79, length(sig79_genes), length(all79_genes))
+```
+
+```{r}
+top10_cc79 <- head(CC_gsea79[order(CC_gsea79$padj, CC_gsea79$pval), ], 10) 
+top10_cc79
+top10_cc79 <- as.data.frame(top10_cc79)
+top10_cc79
+pathways_cc79 <-  as.data.frame(top10_cc79$pathway)
+pathways_cc79
+```
+
+# Save results
+
+```{r}
+ggsave(
+  filename = "results/ORA/pathways_bp52.png",
+  plot = tableGrob(pathways_bp52, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
+
+ggsave(
+  filename = "results/ORA/pathways_mf52.png",
+  plot = tableGrob(pathways_mf52, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
+
+ggsave(
+  filename = "results/ORA/pathways_cc52.png",
+  plot = tableGrob(pathways_cc52, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
+
+ggsave(
+  filename = "results/ORA/pathways_bp79.png",
+  plot = tableGrob(pathways_bp79, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
+
+ggsave(
+  filename = "results/ORA/pathways_mf79.png",
+  plot = tableGrob(pathways_mf79, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
+
+ggsave(
+  filename = "results/ORA/pathways_cc79.png",
+  plot = tableGrob(pathways_cc79, rows = NULL),
+  width = 10,
+  height = 4,
+  dpi = 300
+)
+```

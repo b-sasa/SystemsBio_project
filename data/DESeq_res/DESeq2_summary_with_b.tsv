@@ -1,0 +1,3 @@
+Dataset	Samples	Genes	Significant_DEGs	Covariates
+GSE158752	30	49444	5781	Age, sex, batch
+GSE119579	12	34948	4	Age, sex

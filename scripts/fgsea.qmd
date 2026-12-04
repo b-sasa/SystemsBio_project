@@ -1,0 +1,174 @@
+---
+title: "fgsea"
+format: html
+editor_options: 
+  chunk_output_type: inline
+---
+### Load packages
+```{r}
+library(tidyverse)
+library(DESeq2)
+library(fgsea)
+library(msigdbr)
+library(gridExtra)
+library(grid)
+```
+
+### Import of deseq results
+```{r}
+res52 <- read_tsv("~/SystemsBio_project/data/DESeq_res/GSE158752_DESeq2_batch.tsv")
+
+res79 <- read_tsv("~/SystemsBio_project/data/DESeq_res/GSE119579_DESeq2.tsv")
+```
+
+### Preparation of gene sets
+```{r}
+BP_df = msigdbr(species = "human", category = "C5", subcategory = "GO:BP")
+BP_list = split(BP_df$ensembl_gene, BP_df$gs_name)
+```
+
+
+# Create ranked list for dataset 52 (with batch and sex)
+```{r}
+myStats52 <- res52$stat
+names(myStats52) <- sub("\\.\\d+$", "", res52$EnsemblGeneID)
+myStats52 <- myStats52[!is.na(myStats52)]
+myStats52 <- sort(myStats52, decreasing = TRUE)
+```
+
+### Create ranked list for dataset 79 with sex
+```{r}
+myStats79 <- res79$stat
+names(myStats79) <- sub("\\.\\d+$", "", res79$EnsemblGeneID)
+myStats79 <- myStats79[!is.na(myStats79)]
+myStats79 <- sort(myStats79, decreasing = TRUE)
+```
+
+## fgsea for 52
+```{r}
+fg52 <- fgseaMultilevel(pathways = BP_list, stats = myStats52, minSize = 15, maxSize = 500, scoreType = "std")
+```
+Number of significant gene-sets for 52: 
+
+```{r}
+fg52_sig <- fg52 %>%
+arrange(padj) %>%
+filter(padj < 0.05)
+nrow(fg52_sig)
+```
+
+Top significant gene sets for 52:
+
+```{r}
+print(as.data.frame(fg52_sig[1:10]), row.names = FALSE, right = FALSE)
+```
+
+### fgsea for 79
+```{r}
+fg79 <- fgseaMultilevel(pathways = BP_list, stats = myStats79, minSize = 15, maxSize = 500, scoreType = "std")
+```
+
+Number of significant gene-sets for 79: 
+
+```{r}
+fg79_sig <- fg79 %>%
+arrange(padj) %>%
+filter(padj < 0.05)
+nrow(fg79_sig)
+```
+
+Top significant gene sets for 79:
+
+```{r}
+print(as.data.frame(fg79_sig[1:10]), row.names = FALSE, right = FALSE)
+```
+
+### Save tsv with gene sets for both datasets
+```{r}
+readr::write_tsv(
+  fg52,
+  "../../data/fgsea_res/fgsea52.tsv"
+)
+
+readr::write_tsv(
+  fg52_sig,
+  "../../data/fgsea_res/fgsea52_sig.tsv"
+)
+
+readr::write_tsv(
+  fg79,
+  "../../data/fgsea_res/fgsea79.tsv"
+)
+
+readr::write_tsv(
+  fg79_sig,
+  "../../data/fgsea_res/fgsea79_sig.tsv"
+)
+```
+
+
+## GSEA tables
+
+```{r}
+number_of_top_pathways_up <- 10
+number_of_top_pathways_down <- 10
+```
+
+```{r}
+topPathwaysUp52 <- fg52[ES > 0][head(order(pval), n = number_of_top_pathways_up), pathway]
+topPathwaysDown52 <- fg52[ES < 0][head(order(pval), n = number_of_top_pathways_down), pathway]
+topPathways52_table <- c(topPathwaysUp52, rev(topPathwaysDown52))
+
+png("~/SystemsBio_project/results/fgsea/gsea52_table.png",
+    width = 3500, height = 2200, res = 250, type = "cairo")
+plotGseaTable(
+  BP_list[topPathways52_table],
+  stats = myStats52,
+  fgseaRes = fg52,
+  gseaParam = 0.5,
+  colwidths = c(16, 4, 1, 1.2, 1.2)
+)
+dev.off()
+```
+
+
+
+```{r}
+topPathwaysUp79 <- fg79[ES > 0][head(order(pval), n = number_of_top_pathways_up), pathway]
+topPathwaysDown79 <- fg79[ES < 0][head(order(pval), n = number_of_top_pathways_down), pathway]
+topPathways79_table <- c(topPathwaysUp79, rev(topPathwaysDown79))
+
+png("~/SystemsBio_project/results/fgsea/gsea79_table.png",
+    width = 3500, height = 2200, res = 250, type = "cairo")
+plotGseaTable(
+  BP_list[topPathways79_table],
+  stats = myStats79,
+  fgseaRes = fg79,
+  gseaParam = 0.5,
+  colwidths = c(10, 4, 1, 1.2, 1.2)
+)
+dev.off()
+```
+
+### Simple tables
+```{r}
+table52 <- data.frame(Process = fg52_sig$pathway[order(fg52_sig$padj)][1:15])
+
+png("~/SystemsBio_project/results/fgsea/fgsea_top10_52.png",
+    width = 2200, height = 1000, res = 250, type = "cairo")
+grid.newpage()
+grid.draw(tableGrob(table52, rows = NULL))
+dev.off()
+```
+
+```{r}
+table79 <- data.frame(Process = fg79_sig$pathway[order(fg79_sig$padj)][1:15])
+
+png("~/SystemsBio_project/results/fgsea/fgsea_top10_79.png",
+    width = 2200, height = 1000, res = 250, type = "cairo")
+grid.newpage()
+grid.draw(tableGrob(table79, rows = NULL))
+dev.off()
+```
+
+

@@ -58,7 +58,7 @@ sum(!keep52)
 dxdSubset_GSE158752_K <- DEXSeqDataSet(
 countData = iso_52[keep52,],
 sampleData = meta_52,
-design= ~ sample + exon + condition:exon + sex:exon + age:exon,
+design= ~ sample + exon + condition:exon + sex:exon + age:exon+ batch:exon,
 featureID = isoInfo_52$transcript_id[keep52],
 groupID = isoInfo_52$gene_id[keep52]
 )
@@ -80,8 +80,8 @@ dxdSubset_GSE158752_K <- estimateDispersions(
 ```{r}
 dxdSubset_GSE158752_K <- testForDEU(
   dxdSubset_GSE158752_K,
-  fullModel = ~ sample + exon + condition:exon + sex:exon + age:exon,
-  reducedModel = ~ sample + exon + sex:exon + age:exon,
+  fullModel = ~ sample + exon + condition:exon + sex:exon + age:exon+ batch:exon,
+  reducedModel = ~ sample + exon + sex:exon + age:exon+ batch:exon,
   BPPARAM = bp
 )
 
@@ -207,7 +207,7 @@ seeds_GSE119579 <- unique(sig_iso79$groupID)
 
 write.table(
   seeds_GSE158752,
-  file = "../data/seeds_lists/GSE158752_DEXSeq_seeds.tsv",
+  file = "../data/seeds_lists/GSE158752_DEXSeq_seeds_batch.tsv",
   sep = "\t",
   quote = FALSE,
   row.names = FALSE,
@@ -245,10 +245,9 @@ DEXSeq_res79 <- as.data.frame(dxdResult79) |>
     padj
   )
 
-write_tsv(DEXSeq_res52, "../data/dexseq/GSE158752_DEXSeq.tsv")
+write_tsv(DEXSeq_res52, "../data/dexseq/GSE158752_DEXSeq_batch.tsv")
 write_tsv(DEXSeq_res79, "../data/dexseq/GSE119579_DEXSeq.tsv")
 ```
-
 
 ```{r}
 length(seeds_GSE158752) # 575
@@ -258,3 +257,54 @@ nrow(DEXSeq_res52) # 31768
 nrow(DEXSeq_res79)
 ```
 
+## Statistics
+
+```{r}
+iso52_table <- read_tsv("../data/dexseq/GSE158752_DEXSeq_batch.tsv")
+iso79_table <- read_tsv("../data/dexseq/GSE119579_DEXSeq.tsv")
+
+sig_iso52_table <- iso52_table |>
+                  filter(padj<0.05,!is.na(padj))
+sig_iso79_table <- iso79_table |>
+                  filter(padj<0.05, !is.na(padj))
+
+```
+
+```{r}
+n_iso_52 <- length(rownames(iso_52))
+n_iso_52
+n_iso_79 <- length(rownames(iso_79))
+n_iso_79
+
+common_iso <- intersect(rownames(iso_52), rownames(iso_79))
+n_common_iso <- length(common_iso)
+n_common_iso
+```
+
+```{r}
+#percentage of significant isoforms
+percent_of_sig52 <- (n_sig_isoform_52/n_iso_52)*100 #0.56561
+percent_of_sig52
+percent_of_sig79 <- (n_sig_isoform_79/n_iso_79)*100 #0.02943969
+percent_of_sig79
+
+#common significant isoforms
+common_sigisos <- intersect(
+  as.character(sig_iso52_table$EnsemblTranscriptID),
+  as.character(sig_iso79_table$EnsemblTranscriptID)
+)
+
+
+length(common_sigisos) # 0
+n_sig_isoform_52 #1537
+n_sig_isoform_79 #80
+
+#percentage of the ones that are in both within the significants
+percent_of_com52 <- (length(common_sigisos)/n_sig_isoform_52)*100
+percent_of_com52
+percent_of_com79 <- (length(common_sigisos)/n_sig_isoform_79)*100
+percent_of_com79
+
+
+
+```
