@@ -1,15 +1,17 @@
 ---
 title: "5_compare_the_two_datasets"
-format: html
+format:
+  html:
+    embed-resources: true
 ---
 
-# Compare the 2 datasets 
+# Compare the 2 datasets - final
 
 **Objective:** Does the 2 asthma studies agree at the lvl of individual genes + biological processes + interacting proteins + isoform usage?
 
 -   Using DESeq2 + DEXSeq results from other pipelines
 
-Overview:
+**Overview:**
 
 -   Prepares comparable inputs:
 
@@ -126,7 +128,7 @@ Use ALL from both studies
 ## 0. Load data + set file paths
 
 ```{r}
-set.seed(42)                      # MO: reproducible results
+set.seed(42)                      # important for the multiomics task
 
 suppressPackageStartupMessages({
   library(tibble)
@@ -153,14 +155,17 @@ proj
 
 
 
-# ---- File paths: EDIT?
+# ---- File paths for input files UPDATE THIS?
+
 cfg <- list(
-  # Kostas (age + sex adjusted DESeq2 results) -- ready
+  # Kostas' final DESeq2 results. GSE119579: age + sex.
+  # GSE158752: age + sex + batch (batch-corrected "_batch" file).
+  # GSE119579 has no batch information, so it has no "_batch" version.
   deseq_79  = file.path(proj, "data", "DESeq_res", "GSE119579_DESeq2.tsv"),
-  deseq_52  = file.path(proj, "data", "DESeq_res", "GSE158752_DESeq2.tsv"),
+  deseq_52  = file.path(proj, "data", "DESeq_res", "GSE158752_DESeq2_batch.tsv"),
 
   dexseq_79 = file.path(proj, "data", "dexseq", "GSE119579_DEXSeq.tsv"),
-  dexseq_52 = file.path(proj, "data", "dexseq", "GSE158752_DEXSeq.tsv"),
+  dexseq_52 = file.path(proj, "data", "dexseq", "GSE158752_DEXSeq_batch.tsv"),
 
   # PPI database (same file as the multi-omics exercise)           # <-- CHECK
   ppi       = "/home/projects/22140/exercise7_ppi.Rdata",
@@ -169,16 +174,12 @@ cfg <- list(
   isoInfo   = "/home/projects/22140/exam_data/Homo_sapiens.GRCh38.107.chr_patch_hapl_scaff_tx_info.Rds",
 
   # Supplied undirected edge lists, not scored PPI databases.
-  dani_net_79 = file.path(proj, "data", "interaction_networks", "deseq_GSE119579_02.tsv"),
+  dani_net_79 = file.path(proj, "data", "interaction_networks", "deseq_GSE119579_05.tsv"),
   dani_net_52 = file.path(proj, "data", "interaction_networks", "deseq_GSE158752_08.tsv")
 )
 
 out_dir <- file.path(proj, "results", "T5_comparison")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-
-# Slow steps (fgsea) are saved in out_dir and reused on the next render.
-# Set to TRUE after an input file has changed.
-rerun <- TRUE
 
 # T2: remove Ensembl version suffixes so IDs match msigdbr and the PPI
 strip_version <- function(x) sub("\\.\\d+$", "", x)
@@ -245,7 +246,7 @@ read_deseq <- function(path) {
 deseq_79 <- read_deseq(cfg$deseq_79)
 deseq_52 <- read_deseq(cfg$deseq_52)
 
-# Should be = 4 and 5,302 (check message)
+# 79 should still give 4 DEGs. 52 now use batch-corrected data (prob no longer 5302 DEGs)
 deg_counts <- tibble(
   dataset      = c("GSE119579", "GSE158752"),
   genes_tested = c(nrow(deseq_79), nrow(deseq_52)),
@@ -447,21 +448,18 @@ make_stat_ranks <- function(res) {
   sort(stats, decreasing = TRUE)
 }
 
-fgsea_file <- file.path(out_dir, "fgsea_DESeq2_stat.rds")
-if (file.exists(fgsea_file) && !rerun) {
-  fg_gene <- readRDS(fgsea_file)
-} else {
-  fg_gene <- list(
-    GSE158752 = fgseaMultilevel(pathways = GO_list, stats = make_stat_ranks(deseq_52),
-                                minSize = 15, maxSize = 500, scoreType = "std"),
-    GSE119579 = fgseaMultilevel(pathways = GO_list, stats = make_stat_ranks(deseq_79),
-                                minSize = 15, maxSize = 500, scoreType = "std")
-  )
-  saveRDS(fg_gene, fgsea_file)
-}
+
+fg_gene <- list(
+  GSE158752 = fgseaMultilevel(pathways = GO_list, stats = make_stat_ranks(deseq_52),
+                              minSize = 15, maxSize = 500, scoreType = "std"),
+  GSE119579 = fgseaMultilevel(pathways = GO_list, stats = make_stat_ranks(deseq_79),
+                              minSize = 15, maxSize = 500, scoreType = "std")
+)
+saveRDS(fg_gene, file.path(out_dir, "fgsea_DESeq2_stat.rds"))
 
 sig_sets_52 <- fg_gene$GSE158752 |> filter(padj < alpha) |> arrange(padj)
 sig_sets_79 <- fg_gene$GSE119579 |> filter(padj < alpha) |> arrange(padj)
+
 
 # counts
 n_sig_52 <- nrow(sig_sets_52)
@@ -763,7 +761,7 @@ write_csv(network_summary, file.path(out_dir, "network_summary.csv"))
 
 Hub = protein with a high degree aka many interaction proteins
 
-Betweenness = how often a protein lies on the shortest path between 2 other proteins (bridge). \
+Betweenness = how often a protein lies on the shortest path between 2 other proteins (bridge).\
 partner hub isnot a DEG necessarely (it connects many DEGs)
 
 ```{r}
@@ -910,7 +908,7 @@ if (has_dexseq) {
 }
 ```
 
-### 6.1 Load DEXSeq + summarize transcripts by gene 
+### 6.1 Load DEXSeq + summarize transcripts by gene
 
 Using Transcriptomic ex part 2 - "Compare to Differential Expression".
 
@@ -986,7 +984,7 @@ dexseq_52 |> arrange(padj) |> slice_head(n = 5) |> mutate(gene_name = symbol_of(
 dexseq_79 |> arrange(padj) |> slice_head(n = 5) |> mutate(gene_name = symbol_of(gene_id))
 ```
 
-### 6.2 Integrate p values within each dataset (Joint table PER dataset) 
+### 6.2 Integrate p values within each dataset (Joint table PER dataset)
 
 Using the omics ex - Approach 1: Integrate via p-values
 
@@ -1138,7 +1136,7 @@ write_csv(four_comparisons, file.path(out_dir, "multiomics_four_comparisons.csv"
 map(cmp, "table")
 ```
 
-#### Wilcoxon plot 
+#### Wilcoxon plot
 
 ```{r}
 #| eval: !expr has_dexseq
@@ -1210,17 +1208,12 @@ sig_paths <- function(fgsea_res, alpha = 0.05) {
   fgsea_res %>% filter(padj < alpha) %>% pull(pathway) %>% unique()
 }
 
-fgsea_mo_file <- file.path(out_dir, "fgsea_multiomics.rds")
-if (file.exists(fgsea_mo_file) && !rerun) {
-  fg_mo <- readRDS(fgsea_mo_file)
-} else {
-  fg_mo <- map(joint, function(j) list(
-    deseq2 = run_fgsea(create_stats(j, "pvalue_deseq2"),     GO_list),
-    dexseq = run_fgsea(create_stats(j, "pvalue_dexseq"),     GO_list),
-    joint  = run_fgsea(create_stats(j, "joint_pval_fisher"), GO_list)
-  ))
-  saveRDS(fg_mo, fgsea_mo_file)
-}
+fg_mo <- map(joint, function(j) list(
+  deseq2 = run_fgsea(create_stats(j, "pvalue_deseq2"),     GO_list),
+  dexseq = run_fgsea(create_stats(j, "pvalue_dexseq"),     GO_list),
+  joint  = run_fgsea(create_stats(j, "joint_pval_fisher"), GO_list)
+))
+saveRDS(fg_mo, file.path(out_dir, "fgsea_multiomics.rds"))
 
 sets_mo <- map(fg_mo, ~ map(.x, sig_paths))
 

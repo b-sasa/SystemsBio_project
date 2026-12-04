@@ -9,6 +9,7 @@ format: html
 library(readxl)
 library(dplyr)
 library(tidyverse)
+library(gridExtra)
 ```
 
 ### 1. Load data
@@ -202,4 +203,31 @@ colSums(is.na(meta_52))
 ```
 
 There aren't null values in the datasets.
+
+### 9. Obtain tables of results for data
+
+```{r}
+meta_all <- bind_rows(meta_79, meta_52)
+
+table(meta_all$sex, useNA = "ifany")
+
+table_summary <- meta_all |>
+  group_by(dataset, group) |>
+  summarise(
+    n          = n(),
+    age_mean   = round(mean(age, na.rm = TRUE), 1),
+    age_sd     = round(sd(age, na.rm = TRUE), 1),
+    n_female   = sum(sex == "female", na.rm = TRUE),   
+    n_male     = sum(sex == "male", na.rm = TRUE),    
+    .groups = "drop"
+  )
+
+table_summary
+
+png("~/SystemsBio_project/results/data_prep/table_summary.png", width = 1000, height = 300, res = 150, type = "cairo")
+grid.table(table_summary, rows = NULL)
+dev.off()
+
+
+```
 

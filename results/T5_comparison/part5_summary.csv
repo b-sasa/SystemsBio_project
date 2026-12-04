@@ -1,17 +1,17 @@
 result,value
-Genes tested in both datasets,34217
-DEGs GSE158752 (padj < 0.05),4957
+Genes tested in both datasets,34185
+DEGs GSE158752 (padj < 0.05),5453
 DEGs GSE119579 (padj < 0.05),4
 "Shared DEGs, strict",1
-"Shared DEGs, exploratory (p < 0.05 in GSE119579)",91
-  of which same direction,43
-"Fisher p, exploratory overlap",0.986
-Spearman rho of DESeq2 stat (all genes),0.052
-Significant gene sets GSE158752,3685
-Significant gene sets GSE119579,51
-Common gene sets,43
-  of which same direction,23
-Spearman rho of NES,0.114
-Shared network nodes,349
-Shared network interactions,4132
+"Shared DEGs, exploratory (p < 0.05 in GSE119579)",98
+  of which same direction,45
+"Fisher p, exploratory overlap",0.994
+Spearman rho of DESeq2 stat (all genes),0.06
+Significant gene sets GSE158752,3632
+Significant gene sets GSE119579,47
+Common gene sets,39
+  of which same direction,18
+Spearman rho of NES,0.109
+Shared network nodes,471
+Shared network interactions,6824
 Shared hubs (top 20 of both),9
