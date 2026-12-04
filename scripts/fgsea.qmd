@@ -123,14 +123,14 @@ readr::write_tsv(
 ### Save plots
 ```{r}
 ggsave(
-  filename = "../data/fgsea_res/Enrichment52.pdf",
+  filename = "../data/fgsea_res/Enrichment52.png",
   plot = plot52,
   width = 8,
   height = 5,
   units = "in"
 )
 ggsave(
-  filename = "../data/fgsea_res/Enrichment79.pdf",
+  filename = "../data/fgsea_res/Enrichment79.png",
   plot = plot79,
   width = 8,
   height = 5,
