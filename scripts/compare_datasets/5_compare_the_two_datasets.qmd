@@ -1,9 +1,11 @@
 ---
 title: "5_compare_the_two_datasets"
-format: html
+format:
+  html:
+    embed-resources: true
 ---
 
-# Compare the 2 datasets - NEEDS TO BE RENDERED ON BATCH CORRECTED DATA + NETWORKS!
+# Compare the 2 datasets - final
 
 **Objective:** Does the 2 asthma studies agree at the lvl of individual genes + biological processes + interacting proteins + isoform usage?
 
