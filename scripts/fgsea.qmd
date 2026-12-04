@@ -16,9 +16,9 @@ library(grid)
 
 ### Import of deseq results
 ```{r}
-res52 <- read_tsv("~/SystemsBio_project/data/DESeq_res/GSE158752_DESeq2_batch.tsv")
+res52 <- read_tsv("../data/DESeq_res/GSE158752_DESeq2_batch.tsv")
 
-res79 <- read_tsv("~/SystemsBio_project/data/DESeq_res/GSE119579_DESeq2.tsv")
+res79 <- read_tsv("../data/DESeq_res/GSE119579_DESeq2.tsv")
 ```
 
 ### Preparation of gene sets
@@ -55,12 +55,20 @@ fg52_sig <- fg52 %>%
 arrange(padj) %>%
 filter(padj < 0.05)
 nrow(fg52_sig)
+head(fg52_sig)
 ```
 
 Top significant gene sets for 52:
 
 ```{r}
 print(as.data.frame(fg52_sig[1:10]), row.names = FALSE, right = FALSE)
+```
+
+```{r}
+chosen_pathway52 <- fg52_sig$pathway[1]
+plot52 <- plotEnrichment(BP_list[[chosen_pathway52]], myStats52) +
+ggplot2::labs(title = paste0("Enrichment: ", chosen_pathway52))
+plot52
 ```
 
 ### fgsea for 79
@@ -83,6 +91,13 @@ Top significant gene sets for 79:
 print(as.data.frame(fg79_sig[1:10]), row.names = FALSE, right = FALSE)
 ```
 
+```{r}
+chosen_pathway79 <- fg79_sig$pathway[1]
+plot79 <- plotEnrichment(BP_list[[chosen_pathway79]], myStats79) +
+ggplot2::labs(title = paste0("Enrichment: ", chosen_pathway79))
+plot79
+```
+
 ### Save tsv with gene sets for both datasets
 ```{r}
 readr::write_tsv(
@@ -103,6 +118,23 @@ readr::write_tsv(
 readr::write_tsv(
   fg79_sig,
   "../../data/fgsea_res/fgsea79_sig.tsv"
+)
+```
+### Save plots
+```{r}
+ggsave(
+  filename = "../data/fgsea_res/Enrichment52.pdf",
+  plot = plot52,
+  width = 8,
+  height = 5,
+  units = "in"
+)
+ggsave(
+  filename = "../data/fgsea_res/Enrichment79.pdf",
+  plot = plot79,
+  width = 8,
+  height = 5,
+  units = "in"
 )
 ```
 
