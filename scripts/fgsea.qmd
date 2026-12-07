@@ -4,7 +4,9 @@ format: html
 editor_options: 
   chunk_output_type: inline
 ---
+
 ### Load packages
+
 ```{r}
 library(tidyverse)
 library(DESeq2)
@@ -15,6 +17,7 @@ library(grid)
 ```
 
 ### Import of deseq results
+
 ```{r}
 res52 <- read_tsv("../data/DESeq_res/GSE158752_DESeq2_batch.tsv")
 
@@ -22,13 +25,14 @@ res79 <- read_tsv("../data/DESeq_res/GSE119579_DESeq2.tsv")
 ```
 
 ### Preparation of gene sets
+
 ```{r}
 BP_df = msigdbr(species = "human", category = "C5", subcategory = "GO:BP")
 BP_list = split(BP_df$ensembl_gene, BP_df$gs_name)
 ```
 
-
 # Create ranked list for dataset 52 (with batch and sex)
+
 ```{r}
 myStats52 <- res52$stat
 names(myStats52) <- sub("\\.\\d+$", "", res52$EnsemblGeneID)
@@ -37,6 +41,7 @@ myStats52 <- sort(myStats52, decreasing = TRUE)
 ```
 
 ### Create ranked list for dataset 79 with sex
+
 ```{r}
 myStats79 <- res79$stat
 names(myStats79) <- sub("\\.\\d+$", "", res79$EnsemblGeneID)
@@ -45,10 +50,12 @@ myStats79 <- sort(myStats79, decreasing = TRUE)
 ```
 
 ## fgsea for 52
+
 ```{r}
 fg52 <- fgseaMultilevel(pathways = BP_list, stats = myStats52, minSize = 15, maxSize = 500, scoreType = "std")
 ```
-Number of significant gene-sets for 52: 
+
+Number of significant gene-sets for 52:
 
 ```{r}
 fg52_sig <- fg52 %>%
@@ -72,11 +79,12 @@ plot52
 ```
 
 ### fgsea for 79
+
 ```{r}
 fg79 <- fgseaMultilevel(pathways = BP_list, stats = myStats79, minSize = 15, maxSize = 500, scoreType = "std")
 ```
 
-Number of significant gene-sets for 79: 
+Number of significant gene-sets for 79:
 
 ```{r}
 fg79_sig <- fg79 %>%
@@ -99,7 +107,9 @@ plot79
 ```
 
 ### Save tsv with gene sets for both datasets
+
 ```{r}
+#| eval: false
 readr::write_tsv(
   fg52,
   "../../data/fgsea_res/fgsea52.tsv"
@@ -120,8 +130,11 @@ readr::write_tsv(
   "../../data/fgsea_res/fgsea79_sig.tsv"
 )
 ```
+
 ### Save plots
+
 ```{r}
+#| eval: false
 ggsave(
   filename = "../data/fgsea_res/Enrichment52.png",
   plot = plot52,
@@ -138,7 +151,6 @@ ggsave(
 )
 ```
 
-
 ## GSEA tables
 
 ```{r}
@@ -147,6 +159,7 @@ number_of_top_pathways_down <- 10
 ```
 
 ```{r}
+#| eval: false
 topPathwaysUp52 <- fg52[ES > 0][head(order(pval), n = number_of_top_pathways_up), pathway]
 topPathwaysDown52 <- fg52[ES < 0][head(order(pval), n = number_of_top_pathways_down), pathway]
 topPathways52_table <- c(topPathwaysUp52, rev(topPathwaysDown52))
@@ -163,9 +176,8 @@ plotGseaTable(
 dev.off()
 ```
 
-
-
 ```{r}
+#| eval: false
 topPathwaysUp79 <- fg79[ES > 0][head(order(pval), n = number_of_top_pathways_up), pathway]
 topPathwaysDown79 <- fg79[ES < 0][head(order(pval), n = number_of_top_pathways_down), pathway]
 topPathways79_table <- c(topPathwaysUp79, rev(topPathwaysDown79))
@@ -183,7 +195,9 @@ dev.off()
 ```
 
 ### Simple tables
+
 ```{r}
+#| eval: false
 table52 <- data.frame(Process = fg52_sig$pathway[order(fg52_sig$padj)][1:15])
 
 png("~/SystemsBio_project/results/fgsea/fgsea_top10_52.png",
@@ -194,6 +208,7 @@ dev.off()
 ```
 
 ```{r}
+#| eval: false
 table79 <- data.frame(Process = fg79_sig$pathway[order(fg79_sig$padj)][1:15])
 
 png("~/SystemsBio_project/results/fgsea/fgsea_top10_79.png",
@@ -202,5 +217,3 @@ grid.newpage()
 grid.draw(tableGrob(table79, rows = NULL))
 dev.off()
 ```
-
-

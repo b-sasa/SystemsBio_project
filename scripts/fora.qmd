@@ -34,6 +34,7 @@ library(msigdbr)
 library(fgsea)
 library(ggplot2)
 library(gridExtra)
+
 BP_df = msigdbr(species = "Homo sapiens", collection = "C5", subcollection =
 "GO:BP")
 # Convert the msigdbr table into the named list of gene sets required by fora()
@@ -53,11 +54,11 @@ head(BP_list[[1]])
 
 ```{r}
 #results from GSE158752 accounting for batch effects
-res52_deseq <- read.delim("data/DESeq_res/GSE158752_DESeq2_batch.tsv", header = TRUE)
+res52_deseq <- read.delim("../data/DESeq_res/GSE158752_DESeq2_batch.tsv", header = TRUE)
 
 #filter for missing values in the padj column
 res52_deseq <- res52_deseq |>
-  filter(!is.na(padj))
+  dplyr::filter(!is.na(padj))
 
 #get the names of the genes
 all52_genes <- res52_deseq$EnsemblGeneID
@@ -67,11 +68,11 @@ length(all52_genes)
 ### GSE119579
 
 ```{r}
-res79_deseq <- read.delim("data/DESeq_res/GSE119579_DESeq2.tsv", header = TRUE)
+res79_deseq <- read.delim("../data/DESeq_res/GSE119579_DESeq2.tsv", header = TRUE)
 
 #filter for missing values in the padj column
 res79_deseq <- res79_deseq |>
-  filter(!is.na(padj))
+  dplyr::filter(!is.na(padj))
 
 #get the names of the genes
 all79_genes <- res79_deseq$EnsemblGeneID
@@ -85,7 +86,7 @@ all79_genes <- res79_deseq$EnsemblGeneID
 ```{r}
 anyNA(res52_deseq)
 sig52_deseq <- res52_deseq |>
-               filter(padj < 0.05)
+               dplyr::filter(padj < 0.05)
 sig52_genes <- sig52_deseq$EnsemblGeneID
 length(sig52_genes)
 ```
@@ -100,7 +101,7 @@ not_sig52
 ```{r}
 anyNA(res79_deseq)
 sig79_deseq <- res79_deseq |>
-               filter(padj < 0.05)
+               dplyr::filter(padj < 0.05)
 sig79_genes <- sig79_deseq$EnsemblGeneID
 ```
 
@@ -120,7 +121,7 @@ target: name of the differentialy expressed genes
 
 background: all genes from our cleaned dataset
 
-### BP: Biological process 
+### BP: Biological process
 
 ```{r}
 compute_enrichment <- function(ora, n_genes, n_universe) {
@@ -255,8 +256,9 @@ pathways_cc79
 # Save results
 
 ```{r}
+#| eval: false
 ggsave(
-  filename = "results/ORA/pathways_bp52.png",
+  filename = "../results/ORA/pathways_bp52.png",
   plot = tableGrob(pathways_bp52, rows = NULL),
   width = 10,
   height = 4,
@@ -264,7 +266,7 @@ ggsave(
 )
 
 ggsave(
-  filename = "results/ORA/pathways_mf52.png",
+  filename = "../results/ORA/pathways_mf52.png",
   plot = tableGrob(pathways_mf52, rows = NULL),
   width = 10,
   height = 4,
@@ -272,7 +274,7 @@ ggsave(
 )
 
 ggsave(
-  filename = "results/ORA/pathways_cc52.png",
+  filename = "../results/ORA/pathways_cc52.png",
   plot = tableGrob(pathways_cc52, rows = NULL),
   width = 10,
   height = 4,
@@ -280,7 +282,7 @@ ggsave(
 )
 
 ggsave(
-  filename = "results/ORA/pathways_bp79.png",
+  filename = "../results/ORA/pathways_bp79.png",
   plot = tableGrob(pathways_bp79, rows = NULL),
   width = 10,
   height = 4,
@@ -288,7 +290,7 @@ ggsave(
 )
 
 ggsave(
-  filename = "results/ORA/pathways_mf79.png",
+  filename = "../results/ORA/pathways_mf79.png",
   plot = tableGrob(pathways_mf79, rows = NULL),
   width = 10,
   height = 4,
@@ -296,7 +298,7 @@ ggsave(
 )
 
 ggsave(
-  filename = "results/ORA/pathways_cc79.png",
+  filename = "../results/ORA/pathways_cc79.png",
   plot = tableGrob(pathways_cc79, rows = NULL),
   width = 10,
   height = 4,
