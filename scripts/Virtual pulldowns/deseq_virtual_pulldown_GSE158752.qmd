@@ -100,34 +100,31 @@ Make a graph with the desired cut-off
 # Cut-off = 0.8
 V(g_08)$type <- ifelse(V(g_08)$name %in% seeds, "Seed", "Neighbour")
 
-ggraph(g_08, layout = "kk") +
-  geom_edge_link(linewidth = 0.1, color = "gray") +
-  geom_node_point(aes(color = type), size = 2) +
-  geom_node_text(aes(label = name), size = 1) +
-  scale_x_continuous(expand = expansion(mult = c(0.2, 0.3))) +
-  scale_y_continuous(expand = expansion(mult = 0.2)) +
-  coord_cartesian(clip = "off") +
+g <- ggraph(g_08, layout = "kk") +
+  geom_edge_link(linewidth = 0.2, color = "white") +
+  geom_node_point(aes(color = type), size = 4) +
   labs(color = "Type of node") +
   theme_void() +
-  theme(legend.position = "bottom")
+  theme(legend.position = "bottom", legend.box = "vertical", legend.text = element_text(color = "white", size = 14), legend.title = element_text(color = "white", size = 16))
+
+ggsave("deseq_GSE158752.png", plot = g)
 ```
 
 Find clusters within the network
 
 ```{r}
-cl <- cluster_louvain(g_08, weights = NULL, resolution = 0.5)
+cl <- cluster_louvain(g_08, weights = NULL, resolution = 0.4)
 V(g_08)$cluster <- factor(membership(cl))
 
-ggraph(g_08, layout = "kk") +
-  geom_edge_link(linewidth = 0.1, color = "gray") +
-  geom_node_point(aes(color = cluster, shape = ifelse(name %in% seeds, "Seed", "Neighbour")), size = 2) +
-  scale_x_continuous(expand = expansion(mult = c(0.2, 0.3))) +
-  scale_y_continuous(expand = expansion(mult = 0.2)) +
-  coord_cartesian(clip = "off") +
-  labs(color = "Cluster", shape = "Type of node") +
+g_cluster <- ggraph(g_08, layout = "kk") +
+  geom_edge_link(linewidth = 0.2, color = "white") +
+  geom_node_point(aes(color = cluster, shape = ifelse(name %in% seeds, "Seed", "Neighbour")), size = 4) +
+  labs(shape = "Type of node") +
   theme_void() +
-  theme(legend.position = "bottom", legend.box = "vertical") +
+  theme(legend.position = "bottom", legend.box = "vertical", legend.text = element_text(color = "white", size = 14), legend.title = element_text(color = "white", size = 16)) +
   guides(color = "none")
+
+ggsave("deseq_GSE158752_cluster.png", plot = g_cluster)
 ```
 
 Do enrichment analysis for each cluster
@@ -136,6 +133,21 @@ Do enrichment analysis for each cluster
 # Find out how many nodes belong to each cluster
 n_clusters <- sort(table(V(g_08)$cluster), decreasing = TRUE)
 n_clusters
+```
+
+```{r}
+clusters_wanted <- c("4", "1", "10", "6", "7", "5", "2", "3", "14")
+g_selected <- induced_subgraph(g_08, vids = V(g_08)[as.character(cluster) %in% clusters_wanted])
+
+g_clusters_wanted <- ggraph(g_selected, layout = "kk") +
+  geom_edge_link(linewidth = 0.2, color = "white") +
+  geom_node_point(aes(color = cluster, shape = ifelse(name %in% seeds, "Seed", "Neighbour")), size = 4) +
+  labs(shape = "Type of node", color = "Clusters") +
+  theme_void() +
+  theme(legend.position = "bottom", legend.box = "vertical", legend.text = element_text(color = "white", size = 14), legend.title = element_text(color = "white", size = 16)) +
+  guides(color = guide_legend(nrow = 1))
+
+ggsave("deseq_GSE158752_clusters_wanted.png", plot = g_clusters_wanted)
 ```
 
 ```{r}
@@ -153,72 +165,114 @@ CC_list = split(x = CC_df$ensembl_gene, f = CC_df$gs_name)
 target1 <- V(g_08)$name[V(g_08)$cluster == "4"]
 target2 <- V(g_08)$name[V(g_08)$cluster == "1"]
 target3 <- V(g_08)$name[V(g_08)$cluster == "10"]
+target4 <- V(g_08)$name[V(g_08)$cluster == "6"]
+target5 <- V(g_08)$name[V(g_08)$cluster == "7"]
+target6 <- V(g_08)$name[V(g_08)$cluster == "5"]
+target7 <- V(g_08)$name[V(g_08)$cluster == "2"]
+target8 <- V(g_08)$name[V(g_08)$cluster == "3"]
+target9 <- V(g_08)$name[V(g_08)$cluster == "14"]
 
 # Define the background for the fora() function
 background <- V(g_08)$name
 ```
 
+BP
+
 ```{r}
-# Run the fora() fucntion for cluster 4 for the BP category
+# Run the fora() fucntion for all clusters with more than 10 genes for the BP category
+
 BP_gsea1 <- fora(BP_list, target1, background)
 top10_bp1 <- head(BP_gsea1[order(BP_gsea1$padj, BP_gsea1$pval), ], 10)
-top10_bp1
-```
 
-```{r}
-# Run the fora() fucntion for cluster 1 for the BP category
 BP_gsea2 <- fora(BP_list, target2, background)
 top10_bp2 <- head(BP_gsea2[order(BP_gsea2$padj, BP_gsea2$pval), ], 10)
-top10_bp2
-```
 
-```{r}
-# Run the fora() fucntion for cluster 10 for the BP category
 BP_gsea3 <- fora(BP_list, target3, background)
 top10_bp3 <- head(BP_gsea3[order(BP_gsea3$padj, BP_gsea3$pval), ], 10)
-top10_bp3
+
+BP_gsea4 <- fora(BP_list, target4, background)
+top10_bp4 <- head(BP_gsea4[order(BP_gsea4$padj, BP_gsea4$pval), ], 10)
+
+BP_gsea5 <- fora(BP_list, target5, background)
+top10_bp5 <- head(BP_gsea5[order(BP_gsea5$padj, BP_gsea5$pval), ], 10)
+
+BP_gsea6 <- fora(BP_list, target6, background)
+top10_bp6 <- head(BP_gsea6[order(BP_gsea6$padj, BP_gsea6$pval), ], 10)
+
+BP_gsea7 <- fora(BP_list, target7, background)
+top10_bp7 <- head(BP_gsea7[order(BP_gsea7$padj, BP_gsea7$pval), ], 10)
+
+BP_gsea8 <- fora(BP_list, target8, background)
+top10_bp8 <- head(BP_gsea8[order(BP_gsea8$padj, BP_gsea8$pval), ], 10)
+
+BP_gsea9 <- fora(BP_list, target9, background)
+top10_bp9 <- head(BP_gsea9[order(BP_gsea9$padj, BP_gsea9$pval), ], 10)
 ```
 
+MF
+
 ```{r}
-# Run the fora() fucntion for cluster 4 for the MF category
+## Run the fora() fucntion for all clusters with more than 10 genes for the MF category
+
 MF_gsea1 <- fora(MF_list, target1, background)
 top10_mf1 <- head(MF_gsea1[order(MF_gsea1$padj, MF_gsea1$pval), ], 10)
-top10_mf1
-```
 
-```{r}
-# Run the fora() fucntion for cluster 1 for the MF category
 MF_gsea2 <- fora(MF_list, target2, background)
 top10_mf2 <- head(MF_gsea2[order(MF_gsea2$padj, MF_gsea2$pval), ], 10)
-top10_mf2
-```
 
-```{r}
-# Run the fora() fucntion for cluster 10 for the MF category
 MF_gsea3 <- fora(MF_list, target3, background)
 top10_mf3 <- head(MF_gsea3[order(MF_gsea3$padj, MF_gsea3$pval), ], 10)
-top10_mf3
+
+MF_gsea4 <- fora(MF_list, target4, background)
+top10_mf4 <- head(MF_gsea4[order(MF_gsea4$padj, MF_gsea4$pval), ], 10)
+
+MF_gsea5 <- fora(MF_list, target5, background)
+top10_mf5 <- head(MF_gsea5[order(MF_gsea5$padj, MF_gsea5$pval), ], 10)
+
+MF_gsea6 <- fora(MF_list, target6, background)
+top10_mf6 <- head(MF_gsea6[order(MF_gsea6$padj, MF_gsea6$pval), ], 10)
+
+MF_gsea7 <- fora(MF_list, target7, background)
+top10_mf7 <- head(MF_gsea7[order(MF_gsea7$padj, MF_gsea7$pval), ], 10)
+
+MF_gsea8 <- fora(MF_list, target8, background)
+top10_mf8 <- head(MF_gsea8[order(MF_gsea8$padj, MF_gsea8$pval), ], 10)
+
+MF_gsea9 <- fora(MF_list, target9, background)
+top10_mf9 <- head(MF_gsea9[order(MF_gsea9$padj, MF_gsea9$pval), ], 10)
 ```
 
+CC
+
 ```{r}
-# Run the fora() fucntion for cluster 4 for the CC category
+# Run the fora() fucntion for all clusters with more than 10 genes for the CC category
+
 CC_gsea1 <- fora(CC_list, target1, background)
 top10_cc1 <- head(CC_gsea1[order(CC_gsea1$padj, CC_gsea1$pval), ], 10)
-top10_cc1
-```
 
-```{r}
-# Run the fora() fucntion for cluster 1 for the CC category
 CC_gsea2 <- fora(CC_list, target2, background)
 top10_cc2 <- head(CC_gsea2[order(CC_gsea2$padj, CC_gsea2$pval), ], 10)
-top10_cc2
-```
 
-```{r}
-# Run the fora() fucntion for cluster 10 for the CC category
 CC_gsea3 <- fora(CC_list, target3, background)
 top10_cc3 <- head(CC_gsea3[order(CC_gsea3$padj, CC_gsea3$pval), ], 10)
-top10_cc3
+
+CC_gsea4 <- fora(CC_list, target4, background)
+top10_cc4 <- head(CC_gsea4[order(CC_gsea4$padj, CC_gsea4$pval), ], 10)
+
+CC_gsea5 <- fora(CC_list, target5, background)
+top10_cc5 <- head(CC_gsea5[order(CC_gsea5$padj, CC_gsea5$pval), ], 10)
+
+CC_gsea6 <- fora(CC_list, target6, background)
+top10_cc6 <- head(CC_gsea6[order(CC_gsea6$padj, CC_gsea6$pval), ], 10)
+
+CC_gsea7 <- fora(CC_list, target7, background)
+top10_cc7 <- head(CC_gsea7[order(CC_gsea7$padj, CC_gsea7$pval), ], 10)
+
+CC_gsea8 <- fora(CC_list, target8, background)
+top10_cc8 <- head(CC_gsea8[order(CC_gsea8$padj, CC_gsea8$pval), ], 10)
+
+CC_gsea9 <- fora(CC_list, target9, background)
+top10_cc9 <- head(CC_gsea9[order(CC_gsea9$padj, CC_gsea9$pval), ], 10)
 ```
 
 Find the most central gene for the biggest cluster
